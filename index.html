@@ -1803,5 +1803,23 @@ async function loadUsers(){try{const s=await bongaDb.ref('users').once('value');
 document.addEventListener('click',e=>{const b=e.target.closest('button,div,span');if(b&&['+','＋'].includes(b.textContent.trim())){e.preventDefault();e.stopPropagation();page.style.display='block';loadUsers()}},true);
 })();
 </script>
+<script>
+(function(){
+if(!window.firebase||!firebase.auth||!firebase.auth.RecaptchaVerifier)return;
+const Original=firebase.auth.RecaptchaVerifier;
+let saved=null;
+function Fixed(container,params){
+  if(saved){
+    try{saved.clear()}catch(e){}
+    const el=typeof container==='string'?document.getElementById(container):container;
+    if(el)el.innerHTML='';
+  }
+  saved=new Original(container,params);
+  return saved;
+}
+Fixed.prototype=Original.prototype;
+firebase.auth.RecaptchaVerifier=Fixed;
+})();
+</script>
 </body>
 </html>
