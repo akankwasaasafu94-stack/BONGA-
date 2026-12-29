@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BONGA</title>
+<style>
+body{margin:0;font-family:Arial;background:#0f172a;color:#fff}
+header{padding:18px;font-size:28px;font-weight:bold}
+.chat{padding:16px;border-bottom:1px solid #1e293b;display:flex;gap:12px}
+.avatar{width:50px;height:50px;border-radius:50%;background:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:24px}
+#aiBtn{position:fixed;right:16px;bottom:90px;background:#7c3aed;color:#fff;border:0;padding:15px 18px;border-radius:30px;font-weight:bold}
+#aiBox{display:none;position:fixed;inset:0;background:#0f172a;padding:18px}
+input{width:75%;padding:13px;border-radius:20px;border:0}
+button{padding:13px;border-radius:20px;border:0;background:#7c3aed;color:#fff}
+nav{position:fixed;bottom:0;left:0;right:0;background:#111827;padding:16px;display:flex;justify-content:space-around}
+</style>
+</head>
+<body>
+<header>BONGA</header>
+<div class="chat"><div class="avatar">🤖</div><div><b>ASAFU AI</b><br><small>Tap the purple button to chat</small></div></div>
+<div class="chat"><div class="avatar">👤</div><div><b>My Contacts</b><br><small>Chats will appear here</small></div></div>
+
+<button id="aiBtn" onclick="aiBox.style.display='block'">🤖 ASAFU AI</button>
+
+<div id="aiBox">
+<button onclick="aiBox.style.display='none'">← Back</button>
+<h2>🤖 ASAFU AI</h2>
+<p id="reply">Hello sir, I am ASAFU AI. Ask me something.</p>
+<input id="msg" placeholder="Type message...">
+<button onclick="reply.innerText='You said: '+msg.value">Send</button>
+</div>
+
+<nav><span>💬 Chats</span><span>📞 Calls</span><span>👤 Profile</span></nav>
+</body>
+</html>
