@@ -1,146 +1,1554 @@
-<script>
-  // Keep inputs never-locked and safe from preview/overlay focus traps
-  function ensureChatInputReady(textareaId) {
-    const el = document.getElementById(textareaId);
-    if (!el) return null;
-    el.disabled = false;
-    el.readOnly = false;
-    el.style.pointerEvents = 'auto';
-    return el;
-  }
-
-  function appendBubble(areaId, sender, text, timeLabel) {
-    const area = document.getElementById(areaId);
-    if (!area) return;
-    const bubble = document.createElement('div');
-    bubble.className = `bubble ${sender === 'out' ? 'outgoing' : 'incoming'}`;
-
-    const textNode = document.createTextNode(text);
-    bubble.appendChild(textNode);
-
-    const meta = document.createElement('span');
-    meta.className = 'bubble-time';
-    meta.textContent = timeLabel;
-    bubble.appendChild(meta);
-
-    area.appendChild(bubble);
-    area.scrollTop = area.scrollHeight;
-    return bubble;
-  }
-
-  // Override openChatById so ONLY ASAFU AI shows "online" full-time
-  const _origOpenChatById = window.openChatById;
-  window.openChatById = function(id) {
-    const chat = state.chats.find((c) => c.id === id);
-    if (!chat) return;
-    if (chat.isAI) {
-      openAIChat();
-      return;
-    }
-    _origOpenChatById(id);
-    const statusEl = document.getElementById('chat-status');
-    if (statusEl) {
-      statusEl.textContent = chat.isOnline ? 'online' : (chat.lastSeen || 'last seen recently');
-      statusEl.style.color = chat.isOnline ? 'var(--bonga-green)' : 'var(--text-sub)';
-    }
-    ensureChatInputReady('msg-input');
-  };
-
-  // Friend chat: NO AI replies. Persists your message + optional Supabase Realtime insert.
-  window.sendChatMessage = async function() {
-    const input = ensureChatInputReady('msg-input');
-    if (!input) return;
-    const text = input.value.trim();
-    if (!text) return;
-
-    const chat = state.chats.find((c) => c.id === currentChatId);
-    if (!chat || chat.isAI) return;
-
-    const t = nowTime();
-    const msg = { sender: 'out', text, time: `${t} ✓` };
-    chat.messages.push(msg);
-    chat.lastTime = t;
-
-    input.value = '';
-    autoResize(input);
-    appendBubble('messages-area', 'out', text, `${t} ✓`);
-    saveState();
-    renderChatList();
-
-    // Optional real friend delivery if you have a `messages` table in Supabase
-    if (supabaseClient && chat.remoteUserId && state.user?.synced) {
-      try {
-        await supabaseClient.from('messages').insert({
-          to_user: chat.remoteUserId,
-          body: text
-        });
-      } catch (_) {}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bonga</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/css/intlTelInput.css" />
+  <style>
+    :root {
+      --bg-dark: #090212;
+      --bg-panel: #120624;
+      --bg-elevated: #1e0e38;
+      --text-main: #ffffff;
+      --text-sub: #a899c2;
+      --bonga-purple: #6b21e8;
+      --bonga-purple-dark: #4c11b0;
+      --bonga-purple-soft: rgba(107, 33, 232, 0.28);
+      --bonga-green: #2ecc71;
+      --border-subtle: #251342;
+      --danger: #ef4444;
     }
 
-    // Keep focus on the box so you can type again immediately
-    requestAnimationFrame(() => input.focus());
-  };
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
 
-  // ASAFU AI chat: always unlocked, never blocks subsequent typing on error
-  let aiBusy = false;
-  window.sendAIMessage = async function() {
-    const input = ensureChatInputReady('ai-input');
-    const sendBtn = document.getElementById('ai-send-btn');
-    if (!input) return;
-    const text = input.value.trim();
-    if (!text || aiBusy) return;
+    body {
+      background-color: #05010a;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100dvh;
+      color: var(--text-main);
+    }
 
-    aiBusy = true;
-    if (sendBtn) sendBtn.disabled = true;
+    .app-container {
+      width: 100%;
+      max-width: 420px;
+      height: 100dvh;
+      max-height: 860px;
+      background-color: var(--bg-dark);
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
+    }
 
-    const aiChat = getAIChat();
-    const t = nowTime();
-    aiChat.messages.push({ sender: 'out', text, time: `${t} ✓✓` });
-    aiChat.lastTime = t;
+    @media (min-width: 460px) {
+      .app-container {
+        height: 840px;
+        border-radius: 28px;
+        border: 1px solid #2b164d;
+      }
+    }
 
-    input.value = '';
-    autoResize(input);
-    appendBubble('ai-messages-area', 'out', text, `${t} ✓✓`);
+    .screen {
+      display: none;
+      flex-direction: column;
+      width: 100%;
+      height: 100%;
+      position: absolute;
+      inset: 0;
+      background-color: var(--bg-dark);
+      z-index: 1;
+    }
 
-    const typingBubble = appendBubble('ai-messages-area', 'in', 'ASAFU AI is typing...', t);
+    .screen.active {
+      display: flex;
+      z-index: 2;
+    }
 
-    let reply = '';
+    /* Login */
+    #login-screen {
+      justify-content: center;
+      padding: 28px 22px;
+      background: radial-gradient(circle at center 25%, #200742 0%, #090212 68%);
+      overflow-y: auto;
+    }
+
+    .login-header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+
+    .logo-img-large {
+      width: 210px;
+      max-width: 80%;
+      height: auto;
+      display: block;
+      margin: 0 auto 12px;
+      border-radius: 18px;
+      object-fit: contain;
+    }
+
+    .login-header p {
+      color: var(--text-sub);
+      font-size: 14px;
+    }
+
+    .input-group {
+      margin-bottom: 14px;
+    }
+
+    .input-group label {
+      display: block;
+      font-size: 12.5px;
+      color: var(--text-sub);
+      margin-bottom: 6px;
+    }
+
+    .input-group input {
+      width: 100%;
+      padding: 13px 15px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-panel);
+      color: var(--text-main);
+      font-size: 15px;
+      outline: none;
+    }
+
+    .input-group input:focus {
+      border-color: var(--bonga-purple);
+    }
+
+    .iti {
+      width: 100%;
+    }
+
+    .iti__country-container {
+      background: var(--bg-panel);
+      border-radius: 12px 0 0 12px;
+    }
+
+    .iti__dropdown-content {
+      background: #120624 !important;
+      border: 1px solid var(--bonga-purple) !important;
+      border-radius: 14px !important;
+      color: #fff !important;
+    }
+
+    .iti__country,
+    .iti__country-name,
+    .iti__dial-code {
+      color: #fff !important;
+    }
+
+    .iti__search-input {
+      background: var(--bg-elevated) !important;
+      color: #fff !important;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 14px;
+      border: none;
+      border-radius: 28px;
+      background: linear-gradient(135deg, var(--bonga-purple), var(--bonga-purple-dark));
+      color: #fff;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      margin-top: 6px;
+      box-shadow: 0 4px 18px rgba(107, 33, 232, 0.45);
+    }
+
+    .status-note {
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: #d8b4fe;
+      text-align: center;
+      min-height: 18px;
+    }
+
+    .login-switch {
+      text-align: center;
+      margin-top: 16px;
+      font-size: 13.5px;
+      color: var(--text-sub);
+    }
+
+    .login-switch span {
+      color: var(--bonga-green);
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Top Bar & Search */
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 14px 6px;
+      background-color: var(--bg-dark);
+    }
+
+    .logo-img-header {
+      height: 44px;
+      width: auto;
+      border-radius: 10px;
+      object-fit: contain;
+    }
+
+    .top-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .user-pill {
+      font-size: 12px;
+      color: var(--text-sub);
+      background: var(--bg-elevated);
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .icon-btn {
+      background: transparent;
+      border: none;
+      color: var(--text-main);
+      font-size: 19px;
+      cursor: pointer;
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+    }
+
+    .icon-btn:hover {
+      background: var(--bg-elevated);
+    }
+
+    .search-box {
+      padding: 6px 16px 10px;
+    }
+
+    .search-input-wrap {
+      background-color: var(--bg-elevated);
+      border-radius: 24px;
+      display: flex;
+      align-items: center;
+      padding: 9px 14px;
+      gap: 10px;
+      color: var(--text-sub);
+    }
+
+    .search-input-wrap input {
+      background: transparent;
+      border: none;
+      outline: none;
+      color: var(--text-main);
+      width: 100%;
+      font-size: 14.5px;
+    }
+
+    .filter-chips {
+      display: flex;
+      gap: 8px;
+      padding: 2px 16px 10px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .filter-chips::-webkit-scrollbar {
+      display: none;
+    }
+
+    .chip {
+      padding: 6px 13px;
+      border-radius: 18px;
+      background-color: var(--bg-elevated);
+      color: var(--text-sub);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+
+    .chip.active {
+      background-color: var(--bonga-purple-soft);
+      color: #e9d5ff;
+      border-color: var(--bonga-purple);
+    }
+
+    /* Tab Content */
+    .tab-body {
+      flex: 1;
+      overflow-y: auto;
+      padding-bottom: 86px;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    .chat-item {
+      display: flex;
+      align-items: center;
+      padding: 12px 16px;
+      gap: 13px;
+      cursor: pointer;
+      border-bottom: 1px solid rgba(37, 19, 66, 0.45);
+    }
+
+    .chat-item:hover {
+      background-color: rgba(107, 33, 232, 0.12);
+    }
+
+    .avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-weight: 700;
+      font-size: 16px;
+      color: #fff;
+      flex-shrink: 0;
+    }
+
+    .chat-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .chat-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 3px;
+    }
+
+    .chat-name {
+      font-size: 15.5px;
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .chat-time {
+      font-size: 11.5px;
+      color: var(--text-sub);
+    }
+
+    .chat-preview {
+      font-size: 13.5px;
+      color: var(--text-sub);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .badge {
+      background-color: var(--bonga-green);
+      color: #090212;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 12px;
+      flex-shrink: 0;
+    }
+
+    .section-card {
+      margin: 12px 16px;
+      padding: 14px;
+      border-radius: 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .section-card h3 {
+      font-size: 15px;
+      margin-bottom: 8px;
+    }
+
+    .section-card p {
+      font-size: 13.5px;
+      color: var(--text-sub);
+      line-height: 1.45;
+    }
+
+    .fab-purple {
+      position: absolute;
+      right: 18px;
+      bottom: 84px;
+      width: 56px;
+      height: 56px;
+      border-radius: 18px;
+      background: linear-gradient(135deg, #7c3aed, #5b21b6);
+      color: #fff;
+      border: none;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      box-shadow: 0 6px 20px rgba(107, 33, 232, 0.65);
+      cursor: pointer;
+      z-index: 5;
+    }
+
+    /* Bottom Nav */
+    .bottom-nav {
+      height: 68px;
+      background-color: var(--bg-panel);
+      border-top: 1px solid var(--border-subtle);
+      display: flex;
+      justify-content: space-around;
+      align-items: center;
+      z-index: 6;
+    }
+
+    .nav-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      color: var(--text-sub);
+      font-size: 11.5px;
+      cursor: pointer;
+      width: 25%;
+      background: transparent;
+      border: none;
+    }
+
+    .nav-icon-wrap {
+      padding: 3px 16px;
+      border-radius: 14px;
+      font-size: 17px;
+    }
+
+    .nav-item.active {
+      color: #fff;
+      font-weight: 600;
+    }
+
+    .nav-item.active .nav-icon-wrap {
+      background-color: var(--bonga-purple-soft);
+      color: #e9d5ff;
+    }
+
+    /* Chat & AI Screen */
+    .chat-header {
+      background-color: var(--bg-panel);
+      padding: 10px 12px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .chat-header-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .chat-header-info .name {
+      font-size: 15.5px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .chat-header-info .status {
+      font-size: 12px;
+      color: var(--bonga-green);
+    }
+
+    .chat-header-actions {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .messages-area {
+      flex: 1;
+      padding: 14px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      background-color: var(--bg-dark);
+    }
+
+    .bubble {
+      max-width: 80%;
+      padding: 10px 13px;
+      border-radius: 16px;
+      font-size: 14.5px;
+      line-height: 1.42;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .bubble.incoming {
+      align-self: flex-start;
+      background-color: var(--bg-elevated);
+      border-top-left-radius: 4px;
+    }
+
+    .bubble.outgoing {
+      align-self: flex-end;
+      background-color: var(--bonga-purple);
+      border-top-right-radius: 4px;
+    }
+
+    .bubble-time {
+      display: block;
+      font-size: 10.5px;
+      color: rgba(255, 255, 255, 0.72);
+      text-align: right;
+      margin-top: 4px;
+    }
+
+    .reactions-row {
+      display: flex;
+      gap: 6px;
+      padding: 4px 14px 6px;
+      background: var(--bg-dark);
+    }
+
+    .react-btn {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      color: #fff;
+      border-radius: 999px;
+      padding: 3px 9px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .chat-input-bar {
+      padding: 10px 12px;
+      background-color: var(--bg-panel);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .chat-input-bar textarea {
+      flex: 1;
+      background-color: var(--bg-elevated);
+      border: none;
+      border-radius: 22px;
+      padding: 11px 15px;
+      color: var(--text-main);
+      font-size: 15px;
+      outline: none;
+      resize: none;
+      max-height: 110px;
+      line-height: 1.35;
+    }
+
+    .circle-btn {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      border: none;
+      background-color: var(--bonga-purple);
+      color: #fff;
+      font-size: 17px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .circle-btn.secondary {
+      background-color: var(--bg-elevated);
+    }
+
+    /* Call Screen */
+    #call-screen {
+      background: linear-gradient(180deg, #200742 0%, #090212 100%);
+      justify-content: space-between;
+      align-items: center;
+      padding: 56px 24px 48px;
+      text-align: center;
+    }
+
+    .call-type-label {
+      color: var(--bonga-green);
+      font-size: 13px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      margin-bottom: 10px;
+    }
+
+    .call-avatar {
+      width: 116px;
+      height: 116px;
+      border-radius: 50%;
+      background-color: var(--bonga-purple);
+      display: grid;
+      place-items: center;
+      font-size: 42px;
+      font-weight: 700;
+      margin: 22px auto;
+      box-shadow: 0 0 0 12px rgba(107, 33, 232, 0.25);
+    }
+
+    .call-name {
+      font-size: 25px;
+      font-weight: 700;
+      margin-bottom: 6px;
+    }
+
+    .call-status {
+      color: var(--text-sub);
+      font-size: 14.5px;
+    }
+
+    .call-controls {
+      display: flex;
+      gap: 20px;
+      background-color: rgba(30, 14, 56, 0.92);
+      padding: 15px 26px;
+      border-radius: 40px;
+    }
+
+    .call-btn {
+      width: 52px;
+      height: 52px;
+      border-radius: 50%;
+      border: none;
+      background-color: #2f1a52;
+      color: #fff;
+      font-size: 20px;
+      cursor: pointer;
+    }
+
+    .call-btn.active-toggle {
+      background-color: var(--bonga-purple);
+    }
+
+    .call-btn.end {
+      background-color: var(--danger);
+    }
+
+    /* Simple Modal */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 20;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      border-radius: 20px;
+      padding: 18px;
+    }
+
+    .modal-card h3 {
+      margin-bottom: 12px;
+      font-size: 17px;
+    }
+
+    .modal-card input {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-elevated);
+      color: #fff;
+      margin-bottom: 12px;
+      outline: none;
+    }
+
+    .modal-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: flex-end;
+    }
+
+    .btn-ghost {
+      padding: 10px 14px;
+      border-radius: 12px;
+      border: 1px solid var(--border-subtle);
+      background: transparent;
+      color: var(--text-sub);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-container">
+    <!-- 1. LOGIN SCREEN -->
+    <section id="login-screen" class="screen active">
+      <div class="login-header">
+        <img src="https://ngmhjjdvekgiyuafcwbq.supabase.co/storage/v1/object/public/assets/IMG-20261228-WA0010%281%29.jpg" alt="Bonga Logo" class="logo-img-large" />
+        <p>Fast, secure messaging &amp; calls</p>
+      </div>
+
+      <form id="auth-form">
+        <div class="input-group">
+          <label for="phone">Phone Number</label>
+          <input id="phone" type="tel" placeholder="700 000 000" required />
+        </div>
+
+        <div class="input-group">
+          <label for="username">Display Name</label>
+          <input id="username" type="text" placeholder="Enter your name" required />
+        </div>
+
+        <div class="input-group">
+          <label for="password">Password (6+ characters)</label>
+          <input id="password" type="password" placeholder="Create or enter password" minlength="6" required />
+        </div>
+
+        <button id="auth-submit" type="submit" class="btn-primary">Continue</button>
+        <div id="auth-status" class="status-note"></div>
+      </form>
+
+      <div class="login-switch">
+        Want a quick preview? <span id="guest-login">Enter as Guest</span>
+      </div>
+    </section>
+
+    <!-- 2. HOME SCREEN -->
+    <section id="home-screen" class="screen">
+      <div class="top-bar">
+        <div class="top-title-wrap">
+          <img src="https://ngmhjjdvekgiyuafcwbq.supabase.co/storage/v1/object/public/assets/IMG-20261228-WA0010%281%29.jpg" alt="Bonga Logo" class="logo-img-header" />
+          <span id="user-pill" class="user-pill">Guest</span>
+        </div>
+        <div class="top-actions">
+          <button class="icon-btn" title="ASAFU AI" onclick="openAIChat()">✦</button>
+          <button class="icon-btn" title="Sign out" onclick="signOutToLogin()">⎋</button>
+        </div>
+      </div>
+
+      <div class="search-box">
+        <div class="search-input-wrap">
+          <span>🔍</span>
+          <input id="search-input" type="text" placeholder="Search chats or start a new one" oninput="renderChatList()" />
+        </div>
+      </div>
+
+      <div class="filter-chips" id="filter-chips">
+        <div class="chip active" data-filter="all" onclick="setFilter('all')">All</div>
+        <div class="chip" data-filter="favorites" onclick="setFilter('favorites')">Favorites</div>
+        <div class="chip" data-filter="unread" onclick="setFilter('unread')">Unread</div>
+        <div class="chip" data-filter="groups" onclick="setFilter('groups')">Groups</div>
+      </div>
+
+      <div class="tab-body">
+        <div id="tab-chats" class="tab-panel active"></div>
+
+        <div id="tab-updates" class="tab-panel">
+          <div class="section-card">
+            <h3>My Status</h3>
+            <p id="my-status-text">Tap "New Status" to share a quick update with your contacts.</p>
+            <button class="btn-primary" style="margin-top:10px;padding:10px;" onclick="openStatusModal()">Update Status</button>
+          </div>
+          <div class="section-card">
+            <h3>Recent Updates</h3>
+            <p><strong>TR.BONY:</strong> Fishing trip from Koome landing site 🚤</p>
+            <p style="margin-top:6px;"><strong>Tusiime Madam:</strong> Class notes uploaded.</p>
+          </div>
+        </div>
+
+        <div id="tab-communities" class="tab-panel">
+          <div class="section-card">
+            <h3>BONGA Community 📣</h3>
+            <p>Welcome to BONGA! Builders, students, and creators across Africa.</p>
+          </div>
+          <div class="section-card">
+            <h3>Kampala &amp; Lake Victoria Builders</h3>
+            <p>Share prototypes, UI feedback, and release notes.</p>
+          </div>
+        </div>
+
+        <div id="tab-calls" class="tab-panel" id="calls-list"></div>
+      </div>
+
+      <button class="fab-purple" title="New Chat" onclick="openNewChatModal()">✚</button>
+
+      <nav class="bottom-nav">
+        <button class="nav-item active" data-tab="chats" onclick="switchTab('chats')">
+          <div class="nav-icon-wrap">💬</div>
+          <span>Chats</span>
+        </button>
+        <button class="nav-item" data-tab="updates" onclick="switchTab('updates')">
+          <div class="nav-icon-wrap">⭕</div>
+          <span>Updates</span>
+        </button>
+        <button class="nav-item" data-tab="communities" onclick="switchTab('communities')">
+          <div class="nav-icon-wrap">👥</div>
+          <span>Communities</span>
+        </button>
+        <button class="nav-item" data-tab="calls" onclick="switchTab('calls')">
+          <div class="nav-icon-wrap">📞</div>
+          <span>Calls</span>
+        </button>
+      </nav>
+    </section>
+
+    <!-- 3. CONTACT CHAT SCREEN -->
+    <section id="chat-screen" class="screen">
+      <div class="chat-header">
+        <button class="icon-btn" onclick="goToScreen('home-screen')">←</button>
+        <div id="chat-avatar" class="avatar" style="width:38px;height:38px;font-size:14px;">TB</div>
+        <div class="chat-header-info">
+          <div id="chat-title" class="name">TR.BONY</div>
+          <div id="chat-status" class="status">online</div>
+        </div>
+        <div class="chat-header-actions">
+          <button class="icon-btn" title="Video Call" onclick="startCall(currentChatId, 'Video Call')">📹</button>
+          <button class="icon-btn" title="Voice Call" onclick="startCall(currentChatId, 'Voice Call')">📞</button>
+        </div>
+      </div>
+
+      <div id="messages-area" class="messages-area"></div>
+
+      <div class="reactions-row">
+        <button class="react-btn" onclick="sendReaction('👍')">👍</button>
+        <button class="react-btn" onclick="sendReaction('❤️')">❤️</button>
+        <button class="react-btn" onclick="sendReaction('😂')">😂</button>
+        <button class="react-btn" onclick="sendReaction('🔥')">🔥</button>
+      </div>
+
+      <div class="chat-input-bar">
+        <textarea id="msg-input" rows="1" placeholder="Message..."></textarea>
+        <button class="circle-btn" onclick="sendChatMessage()">➤</button>
+      </div>
+    </section>
+
+    <!-- 4. ASAFU AI CHAT SCREEN (WhatsApp-style + 3 header icons) -->
+    <section id="ai-screen" class="screen">
+      <div class="chat-header">
+        <button class="icon-btn" title="Back" onclick="goToScreen('home-screen')">←</button>
+        <div class="avatar" style="width:38px;height:38px;font-size:15px;background:linear-gradient(135deg,#7c3aed,#4c11b0);">✦</div>
+        <div class="chat-header-info">
+          <div class="name">ASAFU AI</div>
+          <div class="status">online · BONGA Assistant</div>
+        </div>
+        <!-- 3 AI Header Icons -->
+        <div class="chat-header-actions">
+          <button class="icon-btn" title="Voice Call ASAFU AI" onclick="startCall('ai', 'AI Voice Call')">📞</button>
+          <button id="ai-speaker-btn" class="icon-btn" title="Toggle Voice Reply" onclick="toggleAISpeaker()">🔊</button>
+          <button class="icon-btn" title="Clear AI Chat" onclick="clearAIChat()">🗑</button>
+        </div>
+      </div>
+
+      <div id="ai-messages-area" class="messages-area"></div>
+
+      <div class="chat-input-bar">
+        <button id="ai-mic-btn" class="circle-btn secondary" title="Voice Input" onclick="startAIVoiceInput()">🎤</button>
+        <textarea id="ai-input" rows="1" placeholder="Ask ASAFU AI..."></textarea>
+        <button id="ai-send-btn" class="circle-btn" title="Send" onclick="sendAIMessage()">➤</button>
+      </div>
+    </section>
+
+    <!-- 5. CALL SCREEN -->
+    <section id="call-screen" class="screen">
+      <div>
+        <div id="call-type" class="call-type-label">Voice Call</div>
+        <div id="call-avatar" class="call-avatar">TB</div>
+        <div id="call-name" class="call-name">TR.BONY</div>
+        <div id="call-timer" class="call-status">Ringing...</div>
+      </div>
+
+      <div class="call-controls">
+        <button id="speaker-toggle" class="call-btn active-toggle" title="Speaker" onclick="toggleCallFlag('speaker')">🔊</button>
+        <button id="mute-toggle" class="call-btn" title="Mute" onclick="toggleCallFlag('muted')">🎤</button>
+        <button class="call-btn end" title="End Call" onclick="endCall()">📵</button>
+      </div>
+    </section>
+
+    <!-- MODAL: NEW CHAT / STATUS -->
+    <div id="modal-backdrop" class="modal-backdrop">
+      <div class="modal-card">
+        <h3 id="modal-title">Start a New Chat</h3>
+        <input id="modal-input" type="text" placeholder="Contact name..." />
+        <div class="modal-actions">
+          <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+          <button id="modal-confirm" class="btn-primary" style="width:auto;padding:10px 18px;margin-top:0;">Save</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/js/intlTelInput.min.js"></script>
+  <script>
+    const STORAGE_KEY = 'bonga_state_v1';
+    const SUPABASE_URL = 'https://ngmhjjdvekgiyuafcwbq.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_8TMIjQ6Gbe7gHpMDOHQrig_gS7yB6H1';
+
+    let supabaseClient = null;
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 6000);
-      const res = await fetch('https://text.pollinations.ai/openai', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          messages: [
-            { role: 'system', content: 'You are ASAFU AI inside BONGA. Be concise, helpful, and clear.' },
-            { role: 'user', content: text }
-          ]
-        })
-      });
-      clearTimeout(timeout);
-      if (res.ok) {
-        const data = await res.json();
-        reply = data?.choices?.[0]?.message?.content?.trim() || '';
+      if (window.supabase?.createClient) {
+        supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
       }
     } catch (_) {}
 
-    if (!reply) reply = localSmartReply(text);
+    const defaultState = {
+      user: null,
+      activeFilter: 'all',
+      activeTab: 'chats',
+      aiSpeaker: true,
+      callLogs: [
+        { id: 'c1', name: 'Tusiime Madam', type: 'Voice Call', time: '7:52 PM' },
+        { id: 'c2', name: 'TR.BONY', type: 'Video Call', time: 'Yesterday' }
+      ],
+      chats: [
+        {
+          id: 'ai',
+          name: 'ASAFU AI',
+          initials: '✦',
+          color: '#6b21e8',
+          favorite: true,
+          unread: 0,
+          isGroup: false,
+          isAI: true,
+          lastTime: 'Now',
+          messages: [
+            { sender: 'in', text: 'Hey! I am ASAFU AI inside BONGA. Ask me anything or tap the mic.', time: 'Now' }
+          ]
+        },
+        {
+          id: 'bony',
+          name: 'TR.BONY',
+          initials: 'TB',
+          color: '#2563eb',
+          favorite: true,
+          unread: 0,
+          isGroup: false,
+          lastTime: '9:03 PM',
+          messages: [
+            { sender: 'in', text: 'Hey! The exact logo and colors look clean.', time: '9:01 PM' },
+            { sender: 'out', text: 'Yes! That matches the brand.', time: '9:02 PM ✓✓' }
+          ]
+        },
+        {
+          id: 'tusiime',
+          name: 'Tusiime Madam',
+          initials: 'TM',
+          color: '#db2777',
+          favorite: false,
+          unread: 0,
+          isGroup: false,
+          lastTime: '7:52 PM',
+          messages: [
+            { sender: 'in', text: '📞 Voice call missed — call back when free.', time: '7:52 PM' }
+          ]
+        },
+        {
+          id: 'job',
+          name: 'JOB Kigando',
+          initials: 'JK',
+          color: '#059669',
+          favorite: false,
+          unread: 2,
+          isGroup: true,
+          lastTime: '12:12 AM',
+          messages: [
+            { sender: 'in', text: 'Good evening team, boat schedule is confirmed.', time: '12:10 AM' },
+            { sender: 'out', text: '👍', time: '12:12 AM ✓✓' }
+          ]
+        }
+      ]
+    };
 
-    const replyTime = nowTime();
-    if (typingBubble) {
-      typingBubble.firstChild.textContent = reply;
-      typingBubble.querySelector('.bubble-time').textContent = replyTime;
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const parsed = JSON.parse(raw);
+        return { ...structuredClone(defaultState), ...parsed };
+      } catch (_) {
+        return structuredClone(defaultState);
+      }
     }
-    aiChat.messages.push({ sender: 'in', text: reply, time: replyTime });
-    saveState();
-    renderChatList();
-    speakText(reply);
 
-    aiBusy = false;
-    if (sendBtn) sendBtn.disabled = false;
-    ensureChatInputReady('ai-input');
-    requestAnimationFrame(() => input.focus());
-  };
-</script>
+    let state = loadState();
+    let currentChatId = 'bony';
+    let callTimerId = null;
+    let callSeconds = 0;
+    let callFlags = { speaker: true, muted: false };
+    let modalMode = null;
+    let itiInstance = null;
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {}
+    }
+
+    function nowTime() {
+      return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    }
+
+    function goToScreen(screenId) {
+      document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
+      const target = document.getElementById(screenId);
+      if (target) target.classList.add('active');
+    }
+
+    function updateUserUI() {
+      const label = state.user?.name || 'Guest';
+      document.getElementById('user-pill').textContent = label;
+    }
+
+    function enterApp(userObj) {
+      state.user = userObj;
+      saveState();
+      updateUserUI();
+      renderChatList();
+      renderCallLogs();
+      goToScreen('home-screen');
+    }
+
+    function signOutToLogin() {
+      state.user = null;
+      saveState();
+      goToScreen('login-screen');
+    }
+
+    // Auth form
+    document.getElementById('auth-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById('auth-status');
+      const submitBtn = document.getElementById('auth-submit');
+      const name = document.getElementById('username').value.trim() || 'Bonga User';
+      const password = document.getElementById('password').value;
+      const rawPhone = itiInstance ? itiInstance.getNumber() : document.getElementById('phone').value;
+      const digits = rawPhone.replace(/\D/g, '');
+
+      if (digits.length < 8) {
+        statusEl.textContent = 'Enter a valid phone number.';
+        return;
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Connecting...';
+      statusEl.textContent = '';
+
+      const email = `${digits}@bonga.app`;
+      let authSucceeded = false;
+
+      if (supabaseClient) {
+        try {
+          let res = await supabaseClient.auth.signUp({
+            email,
+            password,
+            options: { data: { name, phone: rawPhone } }
+          });
+          if (res.error && res.error.message.toLowerCase().includes('registered')) {
+            res = await supabaseClient.auth.signInWithPassword({ email, password });
+          }
+          if (!res.error) {
+            authSucceeded = true;
+          } else {
+            statusEl.textContent = `Supabase note: ${res.error.message}. Continuing locally.`;
+          }
+        } catch (_) {
+          statusEl.textContent = 'Offline mode: signed in locally.';
+        }
+      }
+
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Continue';
+      enterApp({ name, phone: rawPhone, synced: authSucceeded });
+    });
+
+    document.getElementById('guest-login').addEventListener('click', () => {
+      enterApp({ name: 'Guest', phone: '', synced: false });
+    });
+
+    // Tabs & Filters
+    function switchTab(tab) {
+      state.activeTab = tab;
+      document.querySelectorAll('.nav-item').forEach((btn) => {
+        btn.classList.toggle('active', btn.dataset.tab === tab);
+      });
+      document.querySelectorAll('.tab-panel').forEach((panel) => {
+        panel.classList.toggle('active', panel.id === `tab-${tab}`);
+      });
+      if (tab === 'calls') renderCallLogs();
+    }
+
+    function setFilter(filter) {
+      state.activeFilter = filter;
+      document.querySelectorAll('#filter-chips .chip').forEach((chip) => {
+        chip.classList.toggle('active', chip.dataset.filter === filter);
+      });
+      renderChatList();
+    }
+
+    function renderChatList() {
+      const container = document.getElementById('tab-chats');
+      const query = (document.getElementById('search-input').value || '').trim().toLowerCase();
+
+      const filtered = state.chats.filter((chat) => {
+        const matchesQuery =
+          !query ||
+          chat.name.toLowerCase().includes(query) ||
+          (chat.messages.at(-1)?.text || '').toLowerCase().includes(query);
+        if (!matchesQuery) return false;
+        if (state.activeFilter === 'favorites') return !!chat.favorite;
+        if (state.activeFilter === 'unread') return chat.unread > 0;
+        if (state.activeFilter === 'groups') return !!chat.isGroup;
+        return true;
+      });
+
+      if (!filtered.length) {
+        container.innerHTML = `<div class="section-card"><p>No matching chats yet.</p></div>`;
+        return;
+      }
+
+      container.innerHTML = filtered
+        .map((chat) => {
+          const lastMsg = chat.messages.at(-1)?.text || 'No messages yet';
+          return `
+            <div class="chat-item" onclick="openChatById('${chat.id}')">
+              <div class="avatar" style="background:${chat.color};">${chat.initials}</div>
+              <div class="chat-info">
+                <div class="chat-row">
+                  <span class="chat-name">${escapeHtml(chat.name)}</span>
+                  <span class="chat-time">${escapeHtml(chat.lastTime || '')}</span>
+                </div>
+                <div class="chat-row">
+                  <span class="chat-preview">${escapeHtml(lastMsg)}</span>
+                  ${chat.unread > 0 ? `<span class="badge">${chat.unread}</span>` : ''}
+                </div>
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function openChatById(id) {
+      const chat = state.chats.find((c) => c.id === id);
+      if (!chat) return;
+      chat.unread = 0;
+      saveState();
+      renderChatList();
+
+      if (chat.isAI) {
+        openAIChat();
+        return;
+      }
+
+      currentChatId = chat.id;
+      document.getElementById('chat-title').textContent = chat.name;
+      const avatar = document.getElementById('chat-avatar');
+      avatar.textContent = chat.initials;
+      avatar.style.background = chat.color;
+      renderChatMessages(chat);
+      goToScreen('chat-screen');
+    }
+
+    function renderChatMessages(chat) {
+      const area = document.getElementById('messages-area');
+      area.innerHTML = chat.messages
+        .map(
+          (m) => `
+          <div class="bubble ${m.sender === 'out' ? 'outgoing' : 'incoming'}">
+            ${escapeHtml(m.text)}
+            <span class="bubble-time">${escapeHtml(m.time)}</span>
+          </div>
+        `
+        )
+        .join('');
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function sendChatMessage() {
+      const input = document.getElementById('msg-input');
+      const text = input.value.trim();
+      if (!text) return;
+      const chat = state.chats.find((c) => c.id === currentChatId);
+      if (!chat) return;
+
+      const t = nowTime();
+      chat.messages.push({ sender: 'out', text, time: `${t} ✓✓` });
+      chat.lastTime = t;
+      input.value = '';
+      autoResize(input);
+      saveState();
+      renderChatMessages(chat);
+      renderChatList();
+
+      setTimeout(() => {
+        const replyTime = nowTime();
+        chat.messages.push({
+          sender: 'in',
+          text: `Got it: "${text.slice(0, 60)}"`,
+          time: replyTime
+        });
+        chat.lastTime = replyTime;
+        saveState();
+        if (currentChatId === chat.id && document.getElementById('chat-screen').classList.contains('active')) {
+          renderChatMessages(chat);
+        }
+        renderChatList();
+      }, 750);
+    }
+
+    function sendReaction(emoji) {
+      const chat = state.chats.find((c) => c.id === currentChatId);
+      if (!chat) return;
+      const t = nowTime();
+      chat.messages.push({ sender: 'out', text: emoji, time: `${t} ✓✓` });
+      chat.lastTime = t;
+      saveState();
+      renderChatMessages(chat);
+      renderChatList();
+    }
+
+    // ASAFU AI Chat
+    function getAIChat() {
+      return state.chats.find((c) => c.isAI);
+    }
+
+    function openAIChat() {
+      const aiChat = getAIChat();
+      renderAIMessages(aiChat);
+      goToScreen('ai-screen');
+    }
+
+    function renderAIMessages(aiChat) {
+      const area = document.getElementById('ai-messages-area');
+      area.innerHTML = aiChat.messages
+        .map(
+          (m) => `
+          <div class="bubble ${m.sender === 'out' ? 'outgoing' : 'incoming'}">
+            ${escapeHtml(m.text)}
+            <span class="bubble-time">${escapeHtml(m.time)}</span>
+          </div>
+        `
+        )
+        .join('');
+      area.scrollTop = area.scrollHeight;
+    }
+
+    function clearAIChat() {
+      const aiChat = getAIChat();
+      aiChat.messages = [
+        { sender: 'in', text: 'Chat cleared. How can ASAFU AI help you?', time: nowTime() }
+      ];
+      saveState();
+      renderAIMessages(aiChat);
+    }
+
+    function toggleAISpeaker() {
+      state.aiSpeaker = !state.aiSpeaker;
+      saveState();
+      document.getElementById('ai-speaker-btn').textContent = state.aiSpeaker ? '🔊' : '🔇';
+      if (!state.aiSpeaker && 'speechSynthesis' in window) {
+        speechSynthesis.cancel();
+      }
+    }
+
+    function speakText(text) {
+      if (!state.aiSpeaker || !('speechSynthesis' in window)) return;
+      try {
+        speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.rate = 1;
+        speechSynthesis.speak(utter);
+      } catch (_) {}
+    }
+
+    function startAIVoiceInput() {
+      const Rec = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!Rec) {
+        alert('Voice input requires a supported browser such as Chrome.');
+        return;
+      }
+      const btn = document.getElementById('ai-mic-btn');
+      const rec = new Rec();
+      rec.lang = 'en-UG';
+      btn.textContent = '🔴';
+      rec.onresult = (e) => {
+        const transcript = e.results[0][0].transcript;
+        const input = document.getElementById('ai-input');
+        input.value = transcript;
+        autoResize(input);
+        sendAIMessage();
+      };
+      rec.onerror = () => {
+        btn.textContent = '🎤';
+      };
+      rec.onend = () => {
+        btn.textContent = '🎤';
+      };
+      rec.start();
+    }
+
+    function localSmartReply(prompt) {
+      const q = prompt.toLowerCase();
+      if (q.includes('hello') || q.includes('hi')) return 'Hello! Welcome to BONGA. What are we building today?';
+      if (q.includes('who are you') || q.includes('name')) return 'I am ASAFU AI, your assistant inside BONGA.';
+      if (q.includes('whatsapp')) return 'Your chats, filters, reactions, AI controls, and voice/video call screens are all wired up cleanly.';
+      return `I hear you on "${prompt}". Keep iterating on your UI and let me know which feature you want to refine next.`;
+    }
+
+    async function sendAIMessage() {
+      const input = document.getElementById('ai-input');
+      const text = input.value.trim();
+      if (!text) return;
+
+      const aiChat = getAIChat();
+      const t = nowTime();
+      aiChat.messages.push({ sender: 'out', text, time: `${t} ✓✓` });
+      aiChat.lastTime = t;
+      input.value = '';
+      autoResize(input);
+
+      const typingMsg = { sender: 'in', text: 'ASAFU AI is typing...', time: t };
+      aiChat.messages.push(typingMsg);
+      renderAIMessages(aiChat);
+
+      let reply = '';
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 5000);
+        const res = await fetch('https://text.pollinations.ai/openai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
+          body: JSON.stringify({
+            messages: [
+              { role: 'system', content: 'You are ASAFU AI inside BONGA. Be concise, helpful, and clear.' },
+              { role: 'user', content: text }
+            ]
+          })
+        });
+        clearTimeout(timeout);
+        if (res.ok) {
+          const data = await res.json();
+          reply = data?.choices?.[0]?.message?.content?.trim() || '';
+        }
+      } catch (_) {}
+
+      if (!reply) reply = localSmartReply(text);
+
+      aiChat.messages[aiChat.messages.length - 1] = {
+        sender: 'in',
+        text: reply,
+        time: nowTime()
+      };
+      saveState();
+      renderAIMessages(aiChat);
+      renderChatList();
+      speakText(reply);
+    }
+
+    // Calls
+    function startCall(chatId, type) {
+      const chat = state.chats.find((c) => c.id === chatId) || state.chats[0];
+      currentChatId = chat.id;
+      document.getElementById('call-type').textContent = type;
+      document.getElementById('call-name').textContent = chat.name;
+      const avatar = document.getElementById('call-avatar');
+      avatar.textContent = chat.initials;
+      avatar.style.background = chat.color;
+      document.getElementById('call-timer').textContent = 'Ringing...';
+
+      callFlags = { speaker: true, muted: false };
+      document.getElementById('speaker-toggle').classList.add('active-toggle');
+      document.getElementById('mute-toggle').classList.remove('active-toggle');
+
+      state.callLogs.unshift({
+        id: String(Date.now()),
+        name: chat.name,
+        type,
+        time: nowTime()
+      });
+      saveState();
+
+      clearInterval(callTimerId);
+      callSeconds = 0;
+      callTimerId = setInterval(() => {
+        callSeconds += 1;
+        const mins = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+        const secs = String(callSeconds % 60).padStart(2, '0');
+        document.getElementById('call-timer').textContent = `${mins}:${secs}`;
+      }, 1000);
+
+      goToScreen('call-screen');
+    }
+
+    function toggleCallFlag(flag) {
+      callFlags[flag] = !callFlags[flag];
+      if (flag === 'speaker') {
+        document.getElementById('speaker-toggle').classList.toggle('active-toggle', callFlags.speaker);
+      } else {
+        document.getElementById('mute-toggle').classList.toggle('active-toggle', callFlags.muted);
+      }
+    }
+
+    function endCall() {
+      clearInterval(callTimerId);
+      renderCallLogs();
+      goToScreen('home-screen');
+    }
+
+    function renderCallLogs() {
+      const tabCalls = document.getElementById('tab-calls');
+      tabCalls.innerHTML = state.callLogs
+        .map(
+          (log) => `
+          <div class="chat-item" onclick="startCall('bony', '${escapeHtml(log.type)}')">
+            <div class="avatar" style="background:#3b1678;">📞</div>
+            <div class="chat-info">
+              <div class="chat-row">
+                <span class="chat-name">${escapeHtml(log.name)}</span>
+                <span class="chat-time">${escapeHtml(log.time)}</span>
+              </div>
+              <div class="chat-preview">${escapeHtml(log.type)}</div>
+            </div>
+          </div>
+        `
+        )
+        .join('');
+    }
+
+    // Modals
+    function openNewChatModal() {
+      modalMode = 'chat';
+      document.getElementById('modal-title').textContent = 'Start a New Chat';
+      const input = document.getElementById('modal-input');
+      input.value = '';
+      input.placeholder = 'Contact name...';
+      document.getElementById('modal-backdrop').classList.add('open');
+      input.focus();
+    }
+
+    function openStatusModal() {
+      modalMode = 'status';
+      document.getElementById('modal-title').textContent = 'Update Status';
+      const input = document.getElementById('modal-input');
+      input.value = '';
+      input.placeholder = 'What is on your mind?';
+      document.getElementById('modal-backdrop').classList.add('open');
+      input.focus();
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.remove('open');
+      modalMode = null;
+    }
+
+    document.getElementById('modal-confirm').addEventListener('click', () => {
+      const val = document.getElementById('modal-input').value.trim();
+      if (!val) return closeModal();
+
+      if (modalMode === 'chat') {
+        const initials = val
+          .split(/\s+/)
+          .slice(0, 2)
+          .map((p) => p[0]?.toUpperCase() || '')
+          .join('') || 'C';
+        const newChat = {
+          id: `chat_${Date.now()}`,
+          name: val,
+          initials,
+          color: '#6b21e8',
+          favorite: false,
+          unread: 0,
+          isGroup: false,
+          lastTime: nowTime(),
+          messages: [{ sender: 'in', text: `Started chat with ${val}.`, time: nowTime() }]
+        };
+        state.chats.unshift(newChat);
+        saveState();
+        renderChatList();
+        closeModal();
+        openChatById(newChat.id);
+      } else if (modalMode === 'status') {
+        document.getElementById('my-status-text').textContent = val;
+        closeModal();
+      }
+    });
+
+    function autoResize(el) {
+      el.style.height = 'auto';
+      el.style.height = `${Math.min(el.scrollHeight, 110)}px`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    // Bind Enter-to-send on both textareas
+    document.getElementById('msg-input').addEventListener('input', (e) => autoResize(e.target));
+    document.getElementById('msg-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendChatMessage();
+      }
+    });
+
+    document.getElementById('ai-input').addEventListener('input', (e) => autoResize(e.target));
+    document.getElementById('ai-input').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendAIMessage();
+      }
+    });
+
+    // Init phone picker & render
+    window.addEventListener('DOMContentLoaded', () => {
+      const phoneEl = document.getElementById('phone');
+      if (window.intlTelInput && phoneEl) {
+        itiInstance = window.intlTelInput(phoneEl, {
+          initialCountry: 'ug',
+          separateDialCode: true,
+          utilsScript: 'https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/js/utils.js'
+        });
+      }
+      document.getElementById('ai-speaker-btn').textContent = state.aiSpeaker ? '🔊' : '🔇';
+      updateUserUI();
+      renderChatList();
+      renderCallLogs();
+    });
+  </script>
+</body>
+</html>
