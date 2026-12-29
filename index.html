@@ -1624,5 +1624,20 @@ sendChatMessage = function() {
   });
 };
 </script>
+<script>
+const oldSwitchTab = switchTab;
+switchTab = function(tab) {
+  oldSwitchTab(tab);
+  const show = tab === 'chats';
+  document.querySelector('.filter-chips').style.display = show ? 'flex' : 'none';
+  document.querySelector('.search-box').style.display = show ? 'block' : 'none';
+};
+
+const oldSetFilter = setFilter;
+setFilter = function(filter) {
+  switchTab('chats');
+  oldSetFilter(filter);
+};
+</script>
 </body>
 </html>
