@@ -1748,5 +1748,60 @@ setFilter = function(filter) {
   };
 })();
 </script>
+<script>
+(function(){
+const $=s=>document.querySelector(s);
+let contacts=JSON.parse(localStorage.bongaContacts||'[]');
+let items=JSON.parse(localStorage.bongaItems||'[]');
+const save=()=>{localStorage.bongaContacts=JSON.stringify(contacts);localStorage.bongaItems=JSON.stringify(items)};
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const page=document.createElement('div');
+page.style.cssText='display:none;position:fixed;inset:0;background:#fff;z-index:99999;overflow:auto;font-family:Arial;color:#111';
+page.innerHTML=`
+<div style="background:#6d28d9;color:#fff;padding:18px;display:flex;align-items:center;gap:18px">
+<span id="bpBack" style="font-size:28px">←</span>
+<div style="flex:1"><b style="font-size:21px">Select contact</b><div id="bpCount" style="font-size:13px"></div></div>
+<span id="bpSearchBtn" style="font-size:24px">🔍</span><span id="bpMenu" style="font-size:28px">⋮</span></div>
+<div id="bpSearchBox" style="display:none;padding:10px;background:#f3f0ff"><input id="bpSearch" placeholder="Search name or number" style="width:100%;padding:13px;border-radius:25px;border:1px solid #ddd;box-sizing:border-box"></div>
+<div id="bpRows"></div><div style="padding:16px;color:#666;font-weight:bold">Contacts on BONGA</div><div id="bpContacts"></div>`;
+document.body.appendChild(page);
+const row=(icon,color,title,sub,fn)=>{const d=document.createElement('div');d.style.cssText='display:flex;gap:16px;align-items:center;padding:13px 18px';d.innerHTML=`<div style="width:48px;height:48px;border-radius:50%;background:${color};color:#fff;display:grid;place-items:center;font-size:23px">${icon}</div><div><div style="font-size:17px">${title}</div><div style="color:#777;font-size:13px">${sub||''}</div></div>`;d.onclick=fn;return d};
+function render(q=''){
+ const r=$('#bpRows');r.innerHTML='';
+ r.append(row('👥','#6d28d9','New group','Create a group chat',()=>make('Group','👥')));
+ r.append(row('👤+','#6d28d9','New contact','Save a name and number',newContact));
+ r.append(row('🏘️','#6d28d9','New community','Bring groups together',()=>make('Community','🏘️')));
+ r.append(row('📅','#6d28d9','New event','Plan an event with contacts',()=>make('Event','📅')));
+ items.forEach(x=>r.append(row(x.icon,'#ede9fe',esc(x.type+': '+x.name),esc(x.detail),()=>alert(x.type+'\n'+x.name+'\n'+x.detail))));
+ const c=$('#bpContacts');c.innerHTML='';
+ const list=contacts.filter(x=>(x.name+x.phone).toLowerCase().includes(q.toLowerCase()));
+ $('#bpCount').textContent=contacts.length+' contacts';
+ if(!list.length)c.innerHTML='<p style="padding:18px;color:#777">No contacts yet. Tap New contact.</p>';
+ list.forEach(x=>c.append(row('👤','#c4b5fd',esc(x.name),esc(x.phone),()=>chat(x))));
+}
+function newContact(){const name=prompt('Contact name');if(!name)return;const phone=prompt('Phone number e.g. +2567...');if(!phone)return;contacts.push({name,phone});save();render()}
+function make(type,icon){const name=prompt(type+' name');if(!name)return;let detail=prompt(type==='Event'?'Date, time and place':'Description / members numbers')||'';items.unshift({type,icon,name,detail});save();render();alert(type+' created ✅')}
+function chat(x){page.innerHTML=`<div style="background:#6d28d9;color:#fff;padding:18px;font-size:20px"><span onclick="location.reload()">←</span> &nbsp;👤 ${esc(x.name)}<div style="font-size:13px;margin-left:38px">${esc(x.phone)}</div></div><div id="bpMsgs" style="padding:18px;height:65vh;overflow:auto"></div><div style="display:flex;gap:8px;padding:10px"><input id="bpMsg" placeholder="Message" style="flex:1;padding:14px;border-radius:25px;border:1px solid #ccc"><button id="bpSend" style="background:#6d28d9;color:#fff;border:0;border-radius:50%;width:50px">➤</button></div>`;
+$('#bpSend').onclick=()=>{const v=$('#bpMsg').value.trim();if(!v)return;$('#bpMsgs').innerHTML+=`<div style="text-align:right;margin:8px"><span style="background:#ede9fe;padding:10px 14px;border-radius:16px">${esc(v)}</span></div>`;$('#bpMsg').value=''};}
+$('#bpBack').onclick=()=>page.style.display='none';
+$('#bpSearchBtn').onclick=()=>{const b=$('#bpSearchBox');b.style.display=b.style.display==='none'?'block':'none';$('#bpSearch').focus()};
+$('#bpSearch').oninput=e=>render(e.target.value);
+$('#bpMenu').onclick=function(){
+let m=document.getElementById('bpDrop');
+if(m){m.remove();return}
+m=document.createElement('div');m.id='bpDrop';
+m.style.cssText='position:fixed;top:65px;right:8px;background:#222;color:#fff;border-radius:14px;padding:8px 0;width:220px;z-index:100000;box-shadow:0 4px 20px #0008;font-family:Arial';
+[['Contact settings',()=>alert('Contact settings\n\nShow BONGA contacts: ON\nSync contacts: ON')],
+['Invite a friend',()=>navigator.share?navigator.share({title:'BONGA',text:'Join me on BONGA',url:location.href}):alert('Copy this link:\n'+location.href)],
+['Contacts',()=>document.getElementById('bpContacts').scrollIntoView()],
+['Refresh',()=>loadUsers()],
+['Help',()=>alert('BONGA Help\n\nTap New contact to save a person.\nTap a contact to start chatting.')]
+].forEach(([t,fn])=>{let d=document.createElement('div');d.textContent=t;d.style.cssText='padding:15px 18px;font-size:16px';d.onclick=()=>{m.remove();fn()};m.appendChild(d)});
+document.body.appendChild(m);
+};
+async function loadUsers(){try{const s=await bongaDb.ref('users').once('value');const v=s.val()||{};Object.values(v).forEach(u=>{if(u.name&&u.phone&&!contacts.some(c=>c.phone===u.phone))contacts.push({name:u.name,phone:u.phone})});save()}catch(e){}render()}
+document.addEventListener('click',e=>{const b=e.target.closest('button,div,span');if(b&&['+','＋'].includes(b.textContent.trim())){e.preventDefault();e.stopPropagation();page.style.display='block';loadUsers()}},true);
+})();
+</script>
 </body>
 </html>
