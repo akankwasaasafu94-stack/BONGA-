@@ -1,35 +1,146 @@
-<!DOCTYPE html>
-<html>
-<head>
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>BONGA</title>
-<style>
-body{margin:0;font-family:Arial;background:#0f172a;color:#fff}
-header{padding:18px;font-size:28px;font-weight:bold}
-.chat{padding:16px;border-bottom:1px solid #1e293b;display:flex;gap:12px}
-.avatar{width:50px;height:50px;border-radius:50%;background:#7c3aed;display:flex;align-items:center;justify-content:center;font-size:24px}
-#aiBtn{position:fixed;right:16px;bottom:90px;background:#7c3aed;color:#fff;border:0;padding:15px 18px;border-radius:30px;font-weight:bold}
-#aiBox{display:none;position:fixed;inset:0;background:#0f172a;padding:18px}
-input{width:75%;padding:13px;border-radius:20px;border:0}
-button{padding:13px;border-radius:20px;border:0;background:#7c3aed;color:#fff}
-nav{position:fixed;bottom:0;left:0;right:0;background:#111827;padding:16px;display:flex;justify-content:space-around}
-</style>
-</head>
-<body>
-<header>BONGA</header>
-<div class="chat"><div class="avatar">🤖</div><div><b>ASAFU AI</b><br><small>Tap the purple button to chat</small></div></div>
-<div class="chat"><div class="avatar">👤</div><div><b>My Contacts</b><br><small>Chats will appear here</small></div></div>
+<script>
+  // Keep inputs never-locked and safe from preview/overlay focus traps
+  function ensureChatInputReady(textareaId) {
+    const el = document.getElementById(textareaId);
+    if (!el) return null;
+    el.disabled = false;
+    el.readOnly = false;
+    el.style.pointerEvents = 'auto';
+    return el;
+  }
 
-<button id="aiBtn" onclick="aiBox.style.display='block'">🤖 ASAFU AI</button>
+  function appendBubble(areaId, sender, text, timeLabel) {
+    const area = document.getElementById(areaId);
+    if (!area) return;
+    const bubble = document.createElement('div');
+    bubble.className = `bubble ${sender === 'out' ? 'outgoing' : 'incoming'}`;
 
-<div id="aiBox">
-<button onclick="aiBox.style.display='none'">← Back</button>
-<h2>🤖 ASAFU AI</h2>
-<p id="reply">Hello sir, I am ASAFU AI. Ask me something.</p>
-<input id="msg" placeholder="Type message...">
-<button onclick="reply.innerText='You said: '+msg.value">Send</button>
-</div>
+    const textNode = document.createTextNode(text);
+    bubble.appendChild(textNode);
 
-<nav><span>💬 Chats</span><span>📞 Calls</span><span>👤 Profile</span></nav>
-</body>
-</html>
+    const meta = document.createElement('span');
+    meta.className = 'bubble-time';
+    meta.textContent = timeLabel;
+    bubble.appendChild(meta);
+
+    area.appendChild(bubble);
+    area.scrollTop = area.scrollHeight;
+    return bubble;
+  }
+
+  // Override openChatById so ONLY ASAFU AI shows "online" full-time
+  const _origOpenChatById = window.openChatById;
+  window.openChatById = function(id) {
+    const chat = state.chats.find((c) => c.id === id);
+    if (!chat) return;
+    if (chat.isAI) {
+      openAIChat();
+      return;
+    }
+    _origOpenChatById(id);
+    const statusEl = document.getElementById('chat-status');
+    if (statusEl) {
+      statusEl.textContent = chat.isOnline ? 'online' : (chat.lastSeen || 'last seen recently');
+      statusEl.style.color = chat.isOnline ? 'var(--bonga-green)' : 'var(--text-sub)';
+    }
+    ensureChatInputReady('msg-input');
+  };
+
+  // Friend chat: NO AI replies. Persists your message + optional Supabase Realtime insert.
+  window.sendChatMessage = async function() {
+    const input = ensureChatInputReady('msg-input');
+    if (!input) return;
+    const text = input.value.trim();
+    if (!text) return;
+
+    const chat = state.chats.find((c) => c.id === currentChatId);
+    if (!chat || chat.isAI) return;
+
+    const t = nowTime();
+    const msg = { sender: 'out', text, time: `${t} ✓` };
+    chat.messages.push(msg);
+    chat.lastTime = t;
+
+    input.value = '';
+    autoResize(input);
+    appendBubble('messages-area', 'out', text, `${t} ✓`);
+    saveState();
+    renderChatList();
+
+    // Optional real friend delivery if you have a `messages` table in Supabase
+    if (supabaseClient && chat.remoteUserId && state.user?.synced) {
+      try {
+        await supabaseClient.from('messages').insert({
+          to_user: chat.remoteUserId,
+          body: text
+        });
+      } catch (_) {}
+    }
+
+    // Keep focus on the box so you can type again immediately
+    requestAnimationFrame(() => input.focus());
+  };
+
+  // ASAFU AI chat: always unlocked, never blocks subsequent typing on error
+  let aiBusy = false;
+  window.sendAIMessage = async function() {
+    const input = ensureChatInputReady('ai-input');
+    const sendBtn = document.getElementById('ai-send-btn');
+    if (!input) return;
+    const text = input.value.trim();
+    if (!text || aiBusy) return;
+
+    aiBusy = true;
+    if (sendBtn) sendBtn.disabled = true;
+
+    const aiChat = getAIChat();
+    const t = nowTime();
+    aiChat.messages.push({ sender: 'out', text, time: `${t} ✓✓` });
+    aiChat.lastTime = t;
+
+    input.value = '';
+    autoResize(input);
+    appendBubble('ai-messages-area', 'out', text, `${t} ✓✓`);
+
+    const typingBubble = appendBubble('ai-messages-area', 'in', 'ASAFU AI is typing...', t);
+
+    let reply = '';
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch('https://text.pollinations.ai/openai', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          messages: [
+            { role: 'system', content: 'You are ASAFU AI inside BONGA. Be concise, helpful, and clear.' },
+            { role: 'user', content: text }
+          ]
+        })
+      });
+      clearTimeout(timeout);
+      if (res.ok) {
+        const data = await res.json();
+        reply = data?.choices?.[0]?.message?.content?.trim() || '';
+      }
+    } catch (_) {}
+
+    if (!reply) reply = localSmartReply(text);
+
+    const replyTime = nowTime();
+    if (typingBubble) {
+      typingBubble.firstChild.textContent = reply;
+      typingBubble.querySelector('.bubble-time').textContent = replyTime;
+    }
+    aiChat.messages.push({ sender: 'in', text: reply, time: replyTime });
+    saveState();
+    renderChatList();
+    speakText(reply);
+
+    aiBusy = false;
+    if (sendBtn) sendBtn.disabled = false;
+    ensureChatInputReady('ai-input');
+    requestAnimationFrame(() => input.focus());
+  };
+</script>
