@@ -1561,5 +1561,17 @@ function asafuAdd(t,me){let d=document.createElement('div');d.style.cssText='wid
 async function asafuSend(){let q=asafuIn.value.trim();if(!q)return;asafuIn.value='';asafuAdd(q,1);let wait=asafuAdd('Thinking...',0);asafuHist.push(q);try{let prompt='You are ASAFU AI, a helpful friendly assistant inside the BONGA app. Answer clearly and quickly.\nConversation: '+asafuHist.slice(-6).join('\n')+'\nUser: '+q;let r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt));wait.textContent=await r.text()}catch(e){wait.textContent='Network error sir, try again.'}asafuMsgs.scrollTop=999999}
 asafuAdd('Hello sir 👋 I am ASAFU AI. Ask me anything.',0);
 </script>
+<script>
+asafuIn.placeholder='Message';
+document.querySelectorAll('button').forEach(b=>{if(b.style.bottom=='90px')b.style.display='none'});
+document.addEventListener('click',e=>{
+ if(e.target.closest('#asafuAI'))return;
+ let el=e.target.closest('div,button,li,a');
+ if(el&&el.innerText&&el.innerText.includes('ASAFU AI')&&el.innerText.length<120){
+  e.preventDefault();e.stopPropagation();
+  asafuAI.style.display='flex';
+ }
+},true);
+</script>
 </body>
 </html>
