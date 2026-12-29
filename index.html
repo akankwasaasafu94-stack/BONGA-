@@ -1550,5 +1550,16 @@
       renderCallLogs();
     });
   </script>
+<div id="asafuAI" style="display:none;position:fixed;inset:0;background:#0b141a;z-index:99999;flex-direction:column;font-family:sans-serif">
+<div style="background:#128C7E;color:#fff;padding:16px;font-size:20px;font-weight:bold;display:flex;justify-content:space-between"><span> ASAFU AI</span><span onclick="asafuAI.style.display='none'" style="cursor:pointer">✕</span></div>
+<div id="asafuMsgs" style="flex:1;overflow-y:auto;padding:12px;color:#fff"></div>
+<div style="display:flex;padding:10px;gap:8px;background:#1f2c34"><input id="asafuIn" placeholder="Ask ASAFU AI..." style="flex:1;padding:14px;border-radius:25px;border:0;font-size:16px" onkeydown="if(event.key=='Enter')asafuSend()"><button onclick="asafuSend()" style="background:#25D366;border:0;border-radius:50%;width:52px;font-size:20px">➤</button></div></div>
+<button onclick="asafuAI.style.display='flex'" style="position:fixed;right:16px;bottom:90px;z-index:99998;background:#128C7E;color:#fff;border:0;padding:14px 18px;border-radius:30px;font-weight:bold;box-shadow:0 4px 14px #0008"> ASAFU AI</button>
+<script>
+let asafuHist=[];
+function asafuAdd(t,me){let d=document.createElement('div');d.style.cssText='width:100%;box-sizing:border-box;padding:12px 14px;margin:8px 0;border-radius:14px;font-size:16px;line-height:1.5;white-space:pre-wrap;background:'+(me?'#005c4b':'#1f2c34');d.textContent=t;asafuMsgs.appendChild(d);asafuMsgs.scrollTop=999999;return d}
+async function asafuSend(){let q=asafuIn.value.trim();if(!q)return;asafuIn.value='';asafuAdd(q,1);let wait=asafuAdd('Thinking...',0);asafuHist.push(q);try{let prompt='You are ASAFU AI, a helpful friendly assistant inside the BONGA app. Answer clearly and quickly.\nConversation: '+asafuHist.slice(-6).join('\n')+'\nUser: '+q;let r=await fetch('https://text.pollinations.ai/'+encodeURIComponent(prompt));wait.textContent=await r.text()}catch(e){wait.textContent='Network error sir, try again.'}asafuMsgs.scrollTop=999999}
+asafuAdd('Hello sir 👋 I am ASAFU AI. Ask me anything.',0);
+</script>
 </body>
 </html>
