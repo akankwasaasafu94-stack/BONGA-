@@ -1573,5 +1573,56 @@ document.addEventListener('click',e=>{
  }
 },true);
 </script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDODHeW95SkWO8y5E997tcBTsii4mt-prg",
+  authDomain: "bonga-661cd.firebaseapp.com",
+  databaseURL: "https://bonga-661cd-default-rtdb.firebaseio.com",
+  projectId: "bonga-661cd",
+  storageBucket: "bonga-661cd.firebasestorage.app",
+  messagingSenderId: "755598889554",
+  appId: "1:755598889554:web:497992b4b3a734068cc58b",
+  measurementId: "G-X490ZETV9N"
+};
+
+firebase.initializeApp(firebaseConfig);
+const bongaDb = firebase.database();
+window.bongaDb = bongaDb;
+
+// Test connection
+bongaDb.ref("connectionTest").set({
+  app: "BONGA",
+  time: Date.now()
+});
+
+// Save user profile on login
+document.getElementById("auth-form").addEventListener("submit", () => {
+  const name = document.getElementById("username").value.trim();
+  const phone = document.getElementById("phone").value.replace(/\D/g, "");
+  if (!phone) return;
+  bongaDb.ref("users/" + phone).set({
+    name: name,
+    phone: phone,
+    lastLogin: Date.now()
+  });
+});
+
+// Save sent chat messages to Firebase
+const oldSendChatMessage = sendChatMessage;
+sendChatMessage = function() {
+  const text = document.getElementById("msg-input").value.trim();
+  const chatId = currentChatId;
+  oldSendChatMessage();
+  if (!text) return;
+  bongaDb.ref("chats/" + chatId + "/messages").push({
+    sender: state.user?.name || "Guest",
+    phone: state.user?.phone || "",
+    text: text,
+    time: Date.now()
+  });
+};
+</script>
 </body>
 </html>
