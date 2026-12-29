@@ -1639,5 +1639,114 @@ setFilter = function(filter) {
   oldSetFilter(filter);
 };
 </script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script>
+(function(){
+  const logo = "https://ngmhjjdvekgiyuafcwbq.supabase.co/storage/v1/object/public/assets/IMG-20261228-WA0010%281%29.jpg";
+  const screen = document.getElementById('login-screen');
+  let confirmation = null;
+  let phoneNumber = '';
+
+  screen.innerHTML = `
+    <div id="step-welcome" style="text-align:center;padding:20px 6px">
+      <img src="${logo}" style="width:210px;max-width:80%;border-radius:18px;margin-bottom:18px">
+      <h2 style="margin-bottom:10px">Welcome to BONGA</h2>
+      <p style="color:#a899c2;font-size:14px;line-height:1.5">Fast, secure messaging and calls.<br>Tap Agree and continue to accept our Terms.</p>
+      <button class="btn-primary" style="margin-top:26px" onclick="bongaStep('phone')">Agree and continue</button>
+    </div>
+
+    <div id="step-phone" style="display:none;padding:10px 4px">
+      <h2 style="text-align:center;margin-bottom:10px">Enter your phone number</h2>
+      <p style="color:#a899c2;text-align:center;font-size:14px;margin-bottom:22px">BONGA will send an SMS code to verify your number.</p>
+      <div class="input-group">
+        <label>Phone number with country code</label>
+        <input id="otp-phone" type="tel" value="+256" placeholder="+256700000000">
+      </div>
+      <button id="send-otp-btn" class="btn-primary" onclick="bongaSendOTP()">Next</button>
+      <div id="otp-status" class="status-note"></div>
+    </div>
+
+    <div id="step-code" style="display:none;padding:10px 4px">
+      <h2 style="text-align:center;margin-bottom:10px">Verify your number</h2>
+      <p id="code-sent-to" style="color:#a899c2;text-align:center;font-size:14px;margin-bottom:22px"></p>
+      <div class="input-group">
+        <label>6-digit SMS code</label>
+        <input id="otp-code" type="number" inputmode="numeric" placeholder="123456" style="text-align:center;font-size:22px;letter-spacing:6px">
+      </div>
+      <button id="verify-btn" class="btn-primary" onclick="bongaVerifyOTP()">Verify</button>
+      <div id="verify-status" class="status-note"></div>
+      <div class="login-switch"><span onclick="bongaStep('phone')">Wrong number?</span></div>
+    </div>
+
+    <div id="step-profile" style="display:none;padding:10px 4px">
+      <h2 style="text-align:center;margin-bottom:10px">Profile info</h2>
+      <p style="color:#a899c2;text-align:center;font-size:14px;margin-bottom:22px">Enter your name. This is how you appear on BONGA.</p>
+      <div class="input-group">
+        <label>Your name</label>
+        <input id="profile-name" type="text" placeholder="Enter your name">
+      </div>
+      <button class="btn-primary" onclick="bongaSaveProfile()">Done</button>
+      <div id="profile-status" class="status-note"></div>
+    </div>
+    <div id="recaptcha-box"></div>
+  `;
+
+  window.bongaStep = function(step){
+    ['welcome','phone','code','profile'].forEach(s=>{
+      document.getElementById('step-'+s).style.display = s===step ? 'block' : 'none';
+    });
+  };
+
+  window.bongaSendOTP = async function(){
+    const btn = document.getElementById('send-otp-btn');
+    const status = document.getElementById('otp-status');
+    phoneNumber = document.getElementById('otp-phone').value.replace(/[\s-]/g,'');
+    if(!phoneNumber.startsWith('+') || phoneNumber.length < 10){
+      status.textContent = 'Enter full number, example +256700000000';
+      return;
+    }
+    btn.disabled = true; btn.textContent = 'Sending SMS...'; status.textContent = '';
+    try{
+      if(!window.recaptchaVerifier){
+        window.recaptchaVerifier = new firebase.auth.RecaptchaVerifier('recaptcha-box', {size:'invisible'});
+      }
+      confirmation = await firebase.auth().signInWithPhoneNumber(phoneNumber, window.recaptchaVerifier);
+      document.getElementById('code-sent-to').textContent = 'Code sent to ' + phoneNumber;
+      bongaStep('code');
+    }catch(e){
+      status.textContent = e.message;
+      if(window.recaptchaVerifier){ recaptchaVerifier.clear(); window.recaptchaVerifier = null; }
+    }
+    btn.disabled = false; btn.textContent = 'Next';
+  };
+
+  window.bongaVerifyOTP = async function(){
+    const btn = document.getElementById('verify-btn');
+    const status = document.getElementById('verify-status');
+    const code = document.getElementById('otp-code').value.trim();
+    if(code.length !== 6){ status.textContent = 'Enter the 6-digit code.'; return; }
+    btn.disabled = true; btn.textContent = 'Verifying...';
+    try{
+      await confirmation.confirm(code);
+      bongaStep('profile');
+    }catch(e){ status.textContent = 'Wrong code, check SMS and try again.'; }
+    btn.disabled = false; btn.textContent = 'Verify';
+  };
+
+  window.bongaSaveProfile = async function(){
+    const name = document.getElementById('profile-name').value.trim();
+    const status = document.getElementById('profile-status');
+    if(!name){ status.textContent = 'Enter your name.'; return; }
+    const user = firebase.auth().currentUser;
+    const digits = phoneNumber.replace(/\D/g,'');
+    try{
+      await bongaDb.ref('users/' + digits).set({
+        name: name, phone: phoneNumber, uid: user ? user.uid : '', lastLogin: Date.now()
+      });
+    }catch(e){}
+    enterApp({name:name, phone:phoneNumber, uid:user ? user.uid : '', synced:true});
+  };
+})();
+</script>
 </body>
 </html>
