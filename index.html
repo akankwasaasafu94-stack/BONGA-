@@ -1821,5 +1821,32 @@ Fixed.prototype=Original.prototype;
 firebase.auth.RecaptchaVerifier=Fixed;
 })();
 </script>
+<script>
+(function(){
+function findPage(){
+  return [...document.querySelectorAll('div')].find(d=>d.textContent.includes('Select contact')&&d.textContent.includes('New group')&&d.style.zIndex=='99999');
+}
+function hideOld(){
+  [...document.querySelectorAll('div')].forEach(d=>{
+    if(d.children.length<6 && d.textContent.includes('Start a New Chat') && d.textContent.includes('Contact name')){
+      let p=d;
+      for(let i=0;i<4&&p.parentElement;i++){p=p.parentElement;if(p.textContent.trim().startsWith('Start a New Chat'))break}
+      p.style.display='none';
+    }
+  });
+}
+new MutationObserver(hideOld).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('click',function(e){
+  const page=findPage();
+  if(!page||page.contains(e.target))return;
+  const nearFab=e.clientX>innerWidth-120 && e.clientY>innerHeight-230 && e.clientY<innerHeight-80;
+  if(nearFab){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    setTimeout(hideOld,50);
+    page.style.display='block';
+  }
+},true);
+})();
+</script>
 </body>
 </html>
