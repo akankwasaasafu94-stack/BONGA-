@@ -2269,5 +2269,27 @@ new MutationObserver(()=>{
   });
 }).observe(document.body,{childList:true,subtree:true});
 </script>
+<script>
+new MutationObserver(()=>{
+  document.querySelectorAll('.bubble').forEach(b=>{
+    const isAI=b.style.alignSelf==='flex-start';
+    const isThinking=b.dataset.dots||b.querySelector('.asafu-dots,.asafu-thinking');
+    if(isAI && !isThinking && !b.dataset.full){
+      b.dataset.full='1';
+      b.style.maxWidth='100%';
+      b.style.width='100%';
+      b.style.background='transparent';
+      b.style.padding='4px 2px';
+      b.style.borderRadius='0';
+      b.style.fontSize='16px';
+      b.style.lineHeight='1.55';
+      // Render **bold** and ### headings properly
+      b.innerHTML=b.innerHTML
+        .replace(/\*\*(.+?)\*\*/g,'<b>$1</b>')
+        .replace(/^#{1,3}\s*(.+)$/gm,'<b style="font-size:18px">$1</b>');
+    }
+  });
+}).observe(document.body,{childList:true,subtree:true});
+</script>
 </body>
 </html>
