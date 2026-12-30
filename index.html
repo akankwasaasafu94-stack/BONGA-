@@ -2804,5 +2804,46 @@ document.addEventListener('click',e=>{
   }
 },true);
 </script>
+<script>
+(function(){
+// Remove dead attach sheet so 📎 can open gallery directly
+setInterval(()=>{
+  [...document.querySelectorAll('div')].forEach(d=>{
+    if(d.textContent.includes('Quick Reply')&&d.textContent.includes('Document')&&d.style.position==='fixed')d.remove();
+  });
+  // Shrink bar to fit screen
+  const input=[...document.querySelectorAll('input,textarea')]
+    .find(i=>i.placeholder==='Message'&&i.dataset.wa3);
+  if(!input)return;
+  const pill=input.parentNode,bar=pill.parentNode;
+  bar.style.cssText='display:flex;align-items:center;gap:6px;padding:6px;width:100%;box-sizing:border-box;background:transparent;overflow:hidden';
+  pill.style.cssText='flex:1;min-width:0;display:flex;align-items:center;gap:0;background:#1f2c34;border-radius:28px;padding:2px 4px;min-height:48px;box-sizing:border-box';
+  pill.querySelectorAll('button').forEach(b=>{
+    b.style.cssText='background:transparent;border:0;font-size:19px;padding:4px 3px;cursor:pointer;flex-shrink:0;filter:grayscale(1);opacity:.85';
+  });
+  const send=bar.querySelector('button:last-child');
+  if(send)send.style.cssText='width:48px;height:48px;min-width:48px;border-radius:50%;border:0;background:#25D366;color:#111;font-size:20px;flex-shrink:0;cursor:pointer';
+},500);
+
+// Back arrow: use pointerdown, before other handlers steal it
+document.addEventListener('pointerdown',e=>{
+  if(e.clientX<75&&e.clientY>45&&e.clientY<165&&document.body.innerText.includes('ASAFU AI')){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    const input=[...document.querySelectorAll('input,textarea')]
+      .find(i=>i.placeholder==='Message'&&i.dataset.wa3);
+    let el=input;
+    while(el&&el!==document.body){
+      const st=getComputedStyle(el);
+      if(st.position==='fixed'||el.classList.contains('screen')){
+        el.style.display='none';el.classList.remove('active');break;
+      }
+      el=el.parentNode;
+    }
+    const home=document.getElementById('home-screen');
+    if(home){home.style.display='flex';home.classList.add('active')}
+  }
+},true);
+})();
+</script>
 </body>
 </html>
