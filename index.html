@@ -2497,5 +2497,69 @@ addTools('msg-input','messages-area',null);
 addTools('ai-input','ai-messages-area',()=>sendAIMessage());
 })();
 </script>
+<script>
+(function(){
+function waBar(inputId,areaId,sendFn){
+  const input=document.getElementById(inputId);
+  if(!input||input.dataset.wa)return;
+  input.dataset.wa='1';
+  const bar=input.parentNode;
+  const send=bar.querySelector('button:last-child');
+  bar.querySelectorAll('button').forEach(b=>{if(b!==send)b.style.display='none'});
+  bar.style.cssText='display:flex;align-items:flex-end;gap:8px;padding:8px;background:transparent;border:0';
+
+  const pill=document.createElement('div');
+  pill.style.cssText='flex:1;display:flex;align-items:center;gap:4px;background:#1f2c34;border-radius:28px;padding:4px 8px;min-height:52px';
+  bar.insertBefore(pill,send);
+
+  function iconBtn(icon){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=icon;
+    b.style.cssText='background:transparent;border:0;font-size:22px;padding:6px;cursor:pointer;flex-shrink:0;filter:grayscale(1);opacity:.85';
+    return b;
+  }
+  const emoji=iconBtn('😊'), attach=iconBtn('📎'), camera=iconBtn('📷');
+  pill.appendChild(emoji);
+  pill.appendChild(input);
+  pill.appendChild(attach);
+  pill.appendChild(camera);
+  input.placeholder='Message';
+  input.style.cssText='flex:1;background:transparent;border:0;outline:0;color:#fff;font-size:16px;padding:10px 4px;resize:none;min-width:0';
+
+  send.style.cssText='width:52px;height:52px;border-radius:50%;border:0;background:#25D366;color:#111;font-size:22px;flex-shrink:0;cursor:pointer';
+  function toggle(){send.textContent=input.value.trim()?'➤':'🎤'}
+  input.addEventListener('input',toggle);toggle();
+
+  const file=document.createElement('input');
+  file.type='file';file.style.display='none';document.body.appendChild(file);
+  attach.onclick=()=>{file.accept='image/*,.pdf,.txt,.doc,.docx';file.removeAttribute('capture');file.click()};
+  camera.onclick=()=>{file.accept='image/*';file.setAttribute('capture','environment');file.click()};
+  file.onchange=()=>{
+    const f=file.files[0];if(!f)return;
+    if(f.type.startsWith('image/')){
+      const img=document.createElement('img');
+      img.src=URL.createObjectURL(f);
+      img.style.cssText='max-width:75%;border-radius:16px;align-self:flex-end;margin:6px 0';
+      document.getElementById(areaId).appendChild(img);
+    }
+    input.value='📎 '+f.name;toggle();input.focus();
+  };
+  emoji.onclick=()=>{input.value+='😊';toggle();input.focus()};
+
+  send.addEventListener('click',e=>{
+    if(input.value.trim())return;
+    e.preventDefault();e.stopImmediatePropagation();
+    const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Rec){alert('Voice needs Chrome sir');return}
+    const rec=new Rec();rec.lang='en-UG';send.textContent='🔴';
+    rec.onresult=ev=>{input.value=ev.results[0][0].transcript;toggle();sendFn()};
+    rec.onend=toggle;rec.onerror=toggle;
+    rec.start();
+  },true);
+}
+waBar('msg-input','messages-area',()=>sendChatMessage());
+waBar('ai-input','ai-messages-area',()=>sendAIMessage());
+})();
+</script>
 </body>
 </html>
