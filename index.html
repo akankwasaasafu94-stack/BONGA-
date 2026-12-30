@@ -3320,5 +3320,36 @@ setInterval(()=>{
 },200);
 })();
 </script>
+<script>
+window.addEventListener('change',e=>{
+  const input=e.target;
+  if(input.type!=='file'||!input.files.length)return;
+  const ai=document.getElementById('ai-screen');
+  if(!ai||!ai.classList.contains('active'))return;
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+
+  const file=input.files[0];
+  const area=document.getElementById('ai-messages-area');
+  const url=URL.createObjectURL(file);
+  const d=document.createElement('div');
+  d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0;margin-left:auto;width:fit-content';
+  d.innerHTML=file.type.startsWith('video/')
+    ?'<video controls playsinline src="'+url+'" style="width:240px;max-width:100%;border-radius:12px;display:block"></video>'
+    :'<img src="'+url+'" style="width:240px;max-width:100%;border-radius:12px;display:block">';
+  area.appendChild(d);
+  area.scrollTop=999999;
+  input.value='';
+
+  setTimeout(()=>{
+    const box=ai.querySelector('input[type="text"],textarea,input:not([type="file"])');
+    if(box){
+      box.value=file.type.startsWith('video/')
+        ?'I sent you a video 🎬 Please react to it'
+        :'I sent you an image 🖼️ Please react to it';
+      if(typeof sendAIMessage==='function')sendAIMessage();
+    }
+  },1200);
+},true);
+</script>
 </body>
 </html>
