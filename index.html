@@ -3351,5 +3351,57 @@ window.addEventListener('change',e=>{
   },1200);
 },true);
 </script>
+<script>
+(function(){
+const aiVisible=()=>{
+  const a=document.getElementById('ai-messages-area');
+  if(!a)return false;
+  const r=a.getBoundingClientRect();
+  return r.height>100&&r.top<innerHeight&&r.bottom>0;
+};
+function askASAFU(text){
+  const box=document.getElementById('ai-input')
+    ||document.querySelector('#ai-screen input:not([type="file"]),#ai-screen textarea');
+  if(box){box.value=text;if(typeof sendAIMessage==='function')sendAIMessage()}
+}
+function pick(camera){
+  const input=document.createElement('input');
+  input.type='file';input.accept='image/*,video/*';
+  if(camera)input.capture='environment';
+  input.onchange=()=>{
+    const file=input.files[0];if(!file)return;
+    const area=document.getElementById('ai-messages-area');
+    const url=URL.createObjectURL(file);
+    const d=document.createElement('div');
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0;margin-left:auto;width:fit-content';
+    d.innerHTML=file.type.startsWith('video/')
+      ?'<video controls playsinline src="'+url+'" style="width:240px;max-width:100%;border-radius:12px;display:block"></video>'
+      :'<img src="'+url+'" style="width:240px;max-width:100%;border-radius:12px;display:block">';
+    area.appendChild(d);area.scrollTop=999999;
+    setTimeout(()=>askASAFU(file.type.startsWith('video/')
+      ?'I sent you a video 🎬 Please react to it'
+      :'I sent you an image 🖼️ Please react to it'),1000);
+  };
+  input.click();
+}
+// Paperclip / camera by position in ASAFU bottom bar
+window.addEventListener('click',e=>{
+  if(!aiVisible())return;
+  if(e.clientY<innerHeight-220)return;
+  const x=e.clientX/innerWidth;
+  if(x>0.66&&x<0.78){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();pick(false)}
+  else if(x>=0.78&&x<0.89){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();pick(true)}
+},true);
+// ASAFU replies to voice notes
+let lastAudio=document.querySelectorAll('audio').length;
+setInterval(()=>{
+  const count=document.querySelectorAll('audio').length;
+  if(count>lastAudio){
+    lastAudio=count;
+    if(aiVisible())setTimeout(()=>askASAFU('I sent you a voice message 🎤 Please reply to me'),1200);
+  }
+},800);
+})();
+</script>
 </body>
 </html>
