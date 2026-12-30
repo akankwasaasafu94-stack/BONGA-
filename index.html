@@ -2291,5 +2291,94 @@ new MutationObserver(()=>{
   });
 }).observe(document.body,{childList:true,subtree:true});
 </script>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script>
+(function(){
+const slug=s=>String(s||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+let myId=slug(state.user?.phone||state.user?.number||state.user?.name||localStorage.bongaMyId);
+if(!myId){myId=slug(prompt('Enter your BONGA number (your real ID):'));localStorage.bongaMyId=myId;}
+const presence={},statusMap=JSON.parse(localStorage.bongaTicks||'{}');
+let client;
+
+function currentChat(){return state.chats.find(c=>c.id===state.currentChatId)}
+function chatId(c){return slug(c?.phone||c?.number||c?.id)}
+function setStatus(text){
+  document.querySelectorAll('*').forEach(e=>{
+    if(e.children.length===0 && ['online','offline'].includes(e.textContent.trim())
+       && !e.closest('#asafuMsgs')){
+      const c=currentChat();
+      const on=c && presence[chatId(c)];
+      e.textContent=on?'online':'offline';
+      e.style.color=on?'#25d366':'#8696a0';
+    }
+  });
+}
+function paintTicks(){
+  document.querySelectorAll('*').forEach(e=>{
+    if(e.children.length===0 && /✓✓|✓/.test(e.textContent)){
+      const key=e.closest('div')?.parentElement?.textContent||'';
+      const st=Object.entries(statusMap).find(([k])=>key.includes(k))?.[1]||'sent';
+      e.textContent=e.textContent.replace(/✓✓|✓/,st==='sent'?'✓':'✓✓');
+      e.style.color=st==='read'?'#53bdeb':'#d1d7db';
+    }
+  });
+}
+// Kill fake auto-replies forever
+new MutationObserver(()=>{
+  state.chats.forEach(c=>{if(!c.isAI)c.messages=c.messages.filter(m=>!(m.sender==='in'&&String(m.text).startsWith('Got it:')))});
+  document.querySelectorAll('div').forEach(d=>{
+    if(d.children.length<4 && d.textContent.includes('Got it: "'))d.remove();
+  });
+  setStatus();paintTicks();
+}).observe(document.body,{childList:true,subtree:true});
+
+client=mqtt.connect('wss://broker.hivemq.com:8884/mqtt',{
+  clientId:'bonga-'+myId+'-'+Math.random().toString(16).slice(2),
+  will:{topic:'bonga/v1/presence/'+myId,payload:'offline',retain:true}
+});
+client.on('connect',()=>{
+  client.publish('bonga/v1/presence/'+myId,'online',{retain:true});
+  client.subscribe(['bonga/v1/presence/+','bonga/v1/inbox/'+myId,'bonga/v1/ack/'+myId]);
+});
+setInterval(()=>{if(client.connected)client.publish('bonga/v1/presence/'+myId,'online',{retain:true})},20000);
+window.addEventListener('beforeunload',()=>client.publish('bonga/v1/presence/'+myId,'offline',{retain:true}));
+
+client.on('message',(topic,payload)=>{
+  const msg=payload.toString();
+  if(topic.startsWith('bonga/v1/presence/')){
+    presence[topic.split('/').pop()]=msg==='online';setStatus();return;
+  }
+  const data=JSON.parse(msg);
+  if(topic.startsWith('bonga/v1/ack/')){
+    statusMap[data.text]=data.type;
+    localStorage.bongaTicks=JSON.stringify(statusMap);paintTicks();return;
+  }
+  // Real incoming message
+  let chat=state.chats.find(c=>chatId(c)===data.from);
+  if(!chat){chat={id:data.from,name:data.fromName||data.from,avatar:'👤',unread:0,messages:[]};state.chats.unshift(chat);}
+  chat.messages.push({sender:'in',text:data.text,time:new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})});
+  const isOpen=currentChat()===chat;
+  if(!isOpen)chat.unread=(chat.unread||0)+1;
+  saveState();
+  if(typeof renderChatList==='function')renderChatList();
+  if(isOpen && typeof renderMessages==='function')renderMessages();
+  client.publish('bonga/v1/ack/'+data.from,JSON.stringify({text:data.text,type:isOpen?'read':'delivered'}));
+});
+
+// Send real message when you tap send / press Enter
+document.addEventListener('click',e=>{
+  const input=document.querySelector('input[placeholder="Message..."]');
+  if(!input||!input.value.trim())return;
+  if(e.target.closest('button')||e.target.textContent.trim()==='➤'){
+    const c=currentChat();if(!c||c.isAI)return;
+    const text=input.value.trim();
+    statusMap[text]='sent';localStorage.bongaTicks=JSON.stringify(statusMap);
+    client.publish('bonga/v1/inbox/'+chatId(c),
+      JSON.stringify({from:myId,fromName:state.user?.name||myId,text}));
+    setTimeout(paintTicks,300);
+  }
+},true);
+})();
+</script>
 </body>
 </html>
