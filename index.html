@@ -2655,5 +2655,37 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+document.addEventListener('change',function(e){
+  const input=e.target;
+  if(input.type!=='file'||!input.files.length)return;
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+
+  const area=document.getElementById('ai-screen').classList.contains('active')
+    ? document.getElementById('ai-messages-area')
+    : document.getElementById('messages-area');
+
+  [...input.files].forEach(f=>{
+    const d=document.createElement('div');
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0';
+    if(f.type.startsWith('image/')){
+      d.innerHTML='<img src="'+URL.createObjectURL(f)+'" style="width:100%;border-radius:12px;display:block">';
+    }else if(f.type.startsWith('video/')){
+      d.innerHTML='<video controls playsinline src="'+URL.createObjectURL(f)+'" style="width:100%;border-radius:12px;display:block"></video>';
+    }else{
+      d.style.padding='12px 14px';d.style.color='#fff';
+      d.textContent='📄 '+f.name;
+    }
+    area.appendChild(d);
+  });
+  area.scrollTop=999999;
+
+  ['msg-input','ai-input'].forEach(id=>{
+    const t=document.getElementById(id);
+    if(t&&t.value.startsWith('📎'))t.value='';
+  });
+  input.value='';
+},true);
+</script>
 </body>
 </html>
