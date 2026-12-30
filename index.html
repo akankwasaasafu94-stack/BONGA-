@@ -1878,5 +1878,36 @@ firebase.auth().onAuthStateChanged(function(user){
 }catch(e){}
 })();
 </script>
+<script>
+// Kill old popup, open Select contact page instead
+openNewChatModal = function(){
+  document.getElementById('modal-backdrop').classList.remove('open');
+  const page = [...document.querySelectorAll('div')].find(d =>
+    d.textContent.includes('Select contact') &&
+    d.textContent.includes('New group') &&
+    d.style.zIndex == '99999'
+  );
+  if(page) page.style.display = 'block';
+};
+
+// Stay logged in after refresh
+firebase.auth().onAuthStateChanged(async function(user){
+  if(!user) return;
+  if(state.user && state.user.name){
+    enterApp(state.user);
+    return;
+  }
+  if(user.phoneNumber){
+    const digits = user.phoneNumber.replace(/\D/g,'');
+    try{
+      const snap = await bongaDb.ref('users/' + digits).once('value');
+      const profile = snap.val();
+      if(profile && profile.name){
+        enterApp({name:profile.name, phone:user.phoneNumber, uid:user.uid, synced:true});
+      }
+    }catch(e){}
+  }
+});
+</script>
 </body>
 </html>
