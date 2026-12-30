@@ -3175,5 +3175,23 @@ window.addEventListener('click',e=>{
   }
 },true);
 </script>
+<script>
+(function(){
+let lastAudio=document.querySelectorAll('audio').length;
+let hideUntil=0;
+setInterval(()=>{
+  const count=document.querySelectorAll('audio').length;
+  if(count>lastAudio){lastAudio=count;hideUntil=Date.now()+4000}
+  if(Date.now()<hideUntil){
+    const time=document.getElementById('bsTime');
+    if(time){
+      time.textContent='0:00';
+      const panel=time.closest('div').parentNode;
+      panel.style.setProperty('display','none','important');
+    }
+  }
+},100);
+})();
+</script>
 </body>
 </html>
