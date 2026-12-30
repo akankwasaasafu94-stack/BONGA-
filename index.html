@@ -2380,5 +2380,18 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+// Kill the freeze loop only
+(function(){
+  const desc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+  Object.defineProperty(Node.prototype, 'textContent', {
+    get: desc.get,
+    set: function(v){
+      if(this.textContent === v) return;
+      desc.set.call(this, v);
+    }
+  });
+})();
+</script>
 </body>
 </html>
