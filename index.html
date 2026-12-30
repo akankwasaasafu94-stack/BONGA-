@@ -3255,5 +3255,70 @@ setInterval(()=>{
 },1000);
 })();
 </script>
+<script>
+(function(){
+function openDB(){return new Promise((res,rej)=>{
+  const r=indexedDB.open('bongaMedia',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('media');
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+})}
+async function idbSet(key,blob){
+  const db=await openDB();
+  return new Promise((res,rej)=>{
+    const tx=db.transaction('media','readwrite');
+    tx.objectStore('media').put(blob,key);
+    tx.oncomplete=res;tx.onerror=()=>rej(tx.error);
+  });
+}
+async function idbGet(key){
+  const db=await openDB();
+  return new Promise(res=>{
+    const rq=db.transaction('media').objectStore('media').get(key);
+    rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);
+  });
+}
+
+// Show saved big videos when chat reopens
+async function appendVideos(chat,areaId){
+  const area=document.getElementById(areaId);
+  if(!area||!chat)return;
+  for(const m of chat.messages.filter(m=>m.media&&m.media.startsWith('idb:'))){
+    if(area.querySelector('[data-saved-media="'+m.mediaId+'"]'))continue;
+    const blob=await idbGet(m.mediaId);
+    if(!blob)continue;
+    const d=document.createElement('div');
+    d.dataset.savedMedia=m.mediaId;
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0;margin-left:auto;width:fit-content';
+    d.innerHTML='<video controls playsinline src="'+URL.createObjectURL(blob)+'" style="width:240px;max-width:100%;border-radius:12px;display:block"></video>';
+    area.appendChild(d);
+  }
+  area.scrollTop=999999;
+}
+const prevChat=renderChatMessages;
+renderChatMessages=function(chat){prevChat(chat);appendVideos(chat,'messages-area')};
+const prevAI=renderAIMessages;
+renderAIMessages=function(chat){prevAI(chat);appendVideos(chat,'ai-messages-area')};
+
+// Catch videos before old small-memory code rejects them
+setInterval(()=>{
+  document.querySelectorAll('video[src^="blob:"]').forEach(async el=>{
+    if(el.dataset.saving)return;
+    el.dataset.saving='1';
+    try{
+      const blob=await(await fetch(el.src)).blob();
+      const isAI=document.getElementById('ai-screen')?.classList.contains('active');
+      const chat=isAI?getAIChat():state.chats.find(c=>c.id===currentChatId);
+      if(!chat)return;
+      const id='v'+Date.now()+Math.random().toString(16).slice(2,6);
+      await idbSet(id,blob);
+      chat.messages.push({sender:'out',text:'',media:'idb:'+id,mediaId:id,
+        mediaType:'video',time:nowTime()});
+      el.closest('div').dataset.savedMedia=id;
+      saveState();
+    }catch(e){console.log(e)}
+  });
+},200);
+})();
+</script>
 </body>
 </html>
