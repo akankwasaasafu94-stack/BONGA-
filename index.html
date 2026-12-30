@@ -1848,5 +1848,10 @@ document.addEventListener('click',function(e){
 },true);
 })();
 </script>
+<script>
+try{
+  firebase.auth().settings.appVerificationDisabledForTesting = true;
+}catch(e){}
+</script>
 </body>
 </html>
