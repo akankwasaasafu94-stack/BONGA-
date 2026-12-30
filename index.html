@@ -1909,5 +1909,86 @@ firebase.auth().onAuthStateChanged(async function(user){
   }
 });
 </script>
+<script>
+(function(){
+let contacts=JSON.parse(localStorage.bongaContacts2||'[]');
+const esc=s=>String(s||'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const page=document.createElement('div');
+page.style.cssText='display:none;position:fixed;inset:0;background:#0b141a;z-index:100001;overflow:auto;font-family:Arial;color:#fff';
+document.body.appendChild(page);
+
+function row(icon,title,sub,fn,extra=''){
+ return `<div class="bsRow" data-fn="${fn}" style="display:flex;align-items:center;gap:18px;padding:12px 18px;cursor:pointer">
+ <div style="width:50px;height:50px;border-radius:50%;background:#6d28d9;display:grid;place-items:center;font-size:24px;flex-shrink:0">${icon}</div>
+ <div style="flex:1"><div style="font-size:17px">${esc(title)}</div>${sub?`<div style="color:#8696a0;font-size:13px;margin-top:2px">${esc(sub)}</div>`:''}</div>${extra}</div>`;
+}
+function render(q=''){
+ const list=contacts.filter(c=>(c.name+c.phone).toLowerCase().includes(q.toLowerCase()));
+ page.innerHTML=`
+ <div style="display:flex;align-items:center;gap:20px;padding:18px">
+  <span id="bsBack" style="font-size:28px;cursor:pointer">←</span>
+  <div style="flex:1"><div style="font-size:20px">Select contact</div><div style="color:#8696a0;font-size:13px">${contacts.length} contacts</div></div>
+  <span id="bsSearchBtn" style="font-size:24px;cursor:pointer">🔍</span>
+  <span id="bsMenu" style="font-size:28px;cursor:pointer">⋮</span>
+ </div>
+ <div id="bsSearchBox" style="display:none;padding:0 16px 12px"><input id="bsSearch" placeholder="Search name or number" style="width:100%;box-sizing:border-box;padding:14px;border-radius:25px;border:0;background:#1f2c34;color:#fff;font-size:16px"></div>
+ ${row('👥','New group','','group')}
+ ${row('👤','New contact','','contact','<span style="font-size:24px">▦</span>')}
+ ${row('👨‍👩‍👧','New community','','community')}
+ ${row('📅','New event','','event')}
+ <div style="padding:18px;color:#8696a0;font-size:14px">Contacts on BONGA</div>
+ ${list.length?list.map((c,i)=>row('👤',c.name,c.phone,'chat'+i)).join(''):'<p style="padding:0 18px;color:#8696a0">No contacts yet. Tap New contact.</p>'}
+ <div style="height:30px"></div>`;
+ page.querySelector('#bsBack').onclick=()=>page.style.display='none';
+ page.querySelector('#bsSearchBtn').onclick=()=>{const b=page.querySelector('#bsSearchBox');b.style.display=b.style.display==='none'?'block':'none';page.querySelector('#bsSearch').focus()};
+ page.querySelector('#bsSearch').oninput=e=>render(e.target.value);
+ page.querySelector('#bsMenu').onclick=menu;
+ page.querySelectorAll('.bsRow').forEach(r=>r.onclick=()=>act(r.dataset.fn,list));
+}
+function save(){localStorage.bongaContacts2=JSON.stringify(contacts)}
+function makeChat(name,isGroup,first){
+ let chat=state.chats.find(c=>c.name===name);
+ if(!chat){
+  chat={id:'chat_'+Date.now(),name,initials:name.slice(0,2).toUpperCase(),color:'#6d28d9',favorite:false,unread:0,isGroup:!!isGroup,lastTime:nowTime(),messages:[{sender:'in',text:first,time:nowTime()}]};
+  state.chats.unshift(chat);saveState();renderChatList();
+ }
+ page.style.display='none';openChatById(chat.id);
+}
+function act(fn,list){
+ if(fn==='contact'){
+  const name=prompt('Contact name');if(!name)return;
+  const phone=prompt('Phone number e.g. +2567...');if(!phone)return;
+  contacts.unshift({name,phone});save();render();
+ }
+ if(fn==='group'){const n=prompt('Group name');if(n)makeChat(n,true,'Group created. Add members by sharing BONGA link.')}
+ if(fn==='community'){const n=prompt('Community name');if(n)makeChat(n,true,'Community created 📣')}
+ if(fn==='event'){const n=prompt('Event name');if(!n)return;const d=prompt('Date, time and place')||'';makeChat('📅 '+n,true,'Event: '+d)}
+ if(fn.startsWith('chat')){const c=list[+fn.slice(4)];if(c)makeChat(c.name,false,'Started chat with '+c.name+' ('+c.phone+')')}
+}
+function menu(){
+ const old=document.getElementById('bsDrop');if(old){old.remove();return}
+ const m=document.createElement('div');m.id='bsDrop';
+ m.style.cssText='position:fixed;top:65px;right:10px;background:#233138;color:#fff;border-radius:14px;width:230px;z-index:100002;padding:8px 0;box-shadow:0 4px 20px #000a;font-family:Arial';
+ [['Invite a friend',()=>navigator.share?navigator.share({title:'BONGA',text:'Join me on BONGA',url:location.href}):alert(location.href)],
+  ['Refresh contacts',loadUsers],
+  ['Help',()=>alert('Tap New contact to save a person.\nTap a contact to chat.')]]
+ .forEach(([t,fn])=>{const d=document.createElement('div');d.textContent=t;d.style.cssText='padding:15px 18px;font-size:16px;cursor:pointer';d.onclick=()=>{m.remove();fn()};m.appendChild(d)});
+ document.body.appendChild(m);
+}
+async function loadUsers(){
+ try{
+  const snap=await bongaDb.ref('users').once('value');
+  Object.values(snap.val()||{}).forEach(u=>{
+   if(u.name&&u.phone&&!contacts.some(c=>c.phone===u.phone))contacts.push({name:u.name,phone:u.phone});
+  });save();
+ }catch(e){}
+ render();
+}
+openNewChatModal=function(){
+ document.getElementById('modal-backdrop').classList.remove('open');
+ page.style.display='block';render();loadUsers();
+};
+})();
+</script>
 </body>
 </html>
