@@ -2291,6 +2291,11 @@ new MutationObserver(()=>{
   });
 }).observe(document.body,{childList:true,subtree:true});
 </script>
+<script>
+localStorage.bongaMyId='asafu';
+window.MutationObserver=class{observe(){}disconnect(){}};
+Object.defineProperty(window,'mqtt',{get:()=>({connect:()=>({on(){},publish(){},subscribe(){},connected:false})}),set(){}});
+</script>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script>
 (function(){
