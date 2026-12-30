@@ -2197,5 +2197,33 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+// 1. ASAFU pinned first in chat list, labelled ASAFU AI
+const i=state.chats.findIndex(c=>c.isAI);
+if(i>-1){
+  const asafu=state.chats.splice(i,1)[0];
+  asafu.name='ASAFU AI';
+  state.chats.unshift(asafu);
+  saveState();
+  if(typeof renderChatList==='function')renderChatList();
+}
+
+// 2. Floating button: bottom-right, above + button, like WhatsApp
+document.querySelectorAll('div').forEach(d=>{
+  if(d.textContent.trim()==='✦' && d.style.position==='fixed'){
+    d.style.left='auto';d.style.top='auto';
+    d.style.right='20px';
+    d.style.bottom='172px';
+    d.style.width='54px';d.style.height='54px';
+    d.style.borderRadius='16px';
+    d.style.background='#1f2c34';
+    d.style.fontSize='30px';
+    d.style.color='#a855f7';
+    d.title='ASAFU AI';
+  }
+});
+})();
+</script>
 </body>
 </html>
