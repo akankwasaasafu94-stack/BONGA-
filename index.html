@@ -3515,5 +3515,79 @@ setInterval(async()=>{
 },1500);
 })();
 </script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+<script>
+(function(){
+const seen=new Set();
+const asafuOpen=()=>[...document.querySelectorAll('*')].some(el=>{
+  if(el.children.length||el.textContent.trim()!=='ASAFU AI')return false;
+  const r=el.getBoundingClientRect();return r.top>=0&&r.top<200;
+});
+function askASAFU(text){
+  const box=[...document.querySelectorAll('input,textarea')].find(i=>{
+    const r=i.getBoundingClientRect();
+    return i.type!=='file'&&r.width>100&&r.bottom>innerHeight-220;
+  });
+  if(!box)return;
+  box.focus();box.value=text;
+  box.dispatchEvent(new Event('input',{bubbles:true}));
+  box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
+  setTimeout(()=>{
+    if(box.value===text){
+      const btn=document.elementFromPoint(innerWidth*0.94,innerHeight-85)?.closest('button');
+      if(btn)btn.click();
+    }
+  },700);
+}
+// Listen live while recording voice
+let transcript='';
+window.addEventListener('click',e=>{
+  if(e.clientY>innerHeight-220&&e.clientX/innerWidth>0.89){
+    const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!SR)return;
+    transcript='';
+    const rec=new SR();rec.lang='en-US';rec.continuous=true;rec.interimResults=true;
+    rec.onresult=ev=>{
+      transcript=[...ev.results].map(r=>r[0].transcript).join(' ');
+    };
+    try{rec.start();setTimeout(()=>{try{rec.stop()}catch(e){}},60000)}catch(e){}
+  }
+},true);
+
+setInterval(async()=>{
+  if(!asafuOpen())return;
+  const els=document.querySelectorAll('img[src^="blob:"],video[src^="blob:"],audio[src^="blob:"]');
+  for(const el of els){
+    if(el.dataset.checked)continue;
+    el.dataset.checked='1';
+    try{
+      const blob=await(await fetch(el.src)).blob();
+      const sig=el.tagName+blob.size;
+      const bubble=el.closest('div');
+      if(seen.has(sig)){if(bubble)bubble.style.display='none';continue}
+      seen.add(sig);
+      if(el.tagName==='AUDIO'){
+        setTimeout(()=>askASAFU(transcript
+          ?'My voice message said: "'+transcript+'". Reply to what I said'
+          :'I sent a voice message 🎤 Reply to me'),800);
+      }else if(window.Tesseract){
+        let source=blob;
+        if(el.tagName==='VIDEO'){
+          const c=document.createElement('canvas');
+          c.width=el.videoWidth||640;c.height=el.videoHeight||360;
+          c.getContext('2d').drawImage(el,0,0,c.width,c.height);
+          source=await new Promise(r=>c.toBlob(r,'image/jpeg'));
+        }
+        const {data}=await Tesseract.recognize(source,'eng');
+        const text=data.text.trim().replace(/\s+/g,' ');
+        askASAFU(text
+          ?'I sent you '+(el.tagName==='VIDEO'?'a video':'an image')+'. The text in it says: "'+text+'". React and answer about it like you saw it'
+          :'I sent you '+(el.tagName==='VIDEO'?'a video 🎬':'an image 🖼️')+' with no text. React to it');
+      }
+    }catch(e){console.log(e)}
+  }
+},1200);
+})();
+</script>
 </body>
 </html>
