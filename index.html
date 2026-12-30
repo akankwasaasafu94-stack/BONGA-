@@ -3032,5 +3032,27 @@ setInterval(()=>{
   });
 },400);
 </script>
+<script>
+setInterval(()=>{
+  document.querySelectorAll('audio').forEach(audio=>{
+    const bubble=audio.parentNode;
+    const r=bubble.getBoundingClientRect();
+    const visible=r.width>0&&r.height>0&&getComputedStyle(bubble).display!=='none'
+      &&bubble.offsetParent!==null;
+    if(visible)return;
+    // Find the visible scrolling chat area on screen
+    const areas=[...document.querySelectorAll('div')].filter(d=>{
+      const s=getComputedStyle(d),b=d.getBoundingClientRect();
+      return (s.overflowY==='auto'||s.overflowY==='scroll')
+        &&b.height>300&&b.width>200&&b.top<innerHeight&&b.bottom>0;
+    });
+    const area=areas.sort((a,b)=>b.getBoundingClientRect().height-a.getBoundingClientRect().height)[0];
+    if(area){
+      area.appendChild(bubble);
+      area.scrollTop=999999;
+    }
+  });
+},800);
+</script>
 </body>
 </html>
