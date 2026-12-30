@@ -2845,5 +2845,81 @@ document.addEventListener('pointerdown',e=>{
 },true);
 })();
 </script>
+<style>
+@keyframes bsWave{0%,100%{transform:scaleY(.4)}50%{transform:scaleY(1.4)}}
+.bs-dot{width:4px;height:4px;border-radius:50%;background:#8696a0;display:inline-block;animation:bsWave 1s infinite}
+</style>
+<script>
+(function(){
+let recorder,chunks=[],seconds=0,timer=null,cancelled=false,stream=null;
+const panel=document.createElement('div');
+panel.style.cssText='display:none;position:fixed;left:0;right:0;bottom:0;background:#111b21;z-index:100003;padding:18px 16px 26px;font-family:Arial;color:#fff';
+panel.innerHTML=`
+<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:22px">
+ <span id="bsTime" style="font-size:22px">0:00</span>
+ <span id="bsWave" style="letter-spacing:3px"></span>
+</div>
+<div style="display:flex;align-items:center;gap:14px">
+ <button id="bsTrash" style="width:58px;height:58px;border-radius:50%;border:0;background:#3b1220;color:#ef4444;font-size:24px">🗑</button>
+ <button id="bsPause" style="flex:1;height:58px;border-radius:30px;border:0;background:#2a3942;color:#fff;font-size:17px">⏸&nbsp; Pause</button>
+ <button id="bsSendVoice" style="width:62px;height:62px;border-radius:50%;border:0;background:#25D366;color:#111;font-size:26px;font-weight:bold">➤</button>
+</div>`;
+document.body.appendChild(panel);
+panel.querySelector('#bsWave').innerHTML=
+  Array.from({length:28},(_,i)=>'<span class="bs-dot" style="animation-delay:'+(i*0.05)+'s"></span>').join(' ');
+
+function fmt(s){return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+function cleanup(){
+  clearInterval(timer);panel.style.display='none';
+  if(stream)stream.getTracks().forEach(t=>t.stop());
+}
+async function start(){
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  }catch(e){alert('Allow microphone sir');return}
+  chunks=[];seconds=0;cancelled=false;
+  recorder=new MediaRecorder(stream);
+  recorder.ondataavailable=e=>chunks.push(e.data);
+  recorder.onstop=()=>{
+    const dur=fmt(seconds);
+    cleanup();
+    if(cancelled)return;
+    const url=URL.createObjectURL(new Blob(chunks,{type:recorder.mimeType}));
+    const area=document.getElementById('ai-screen')?.classList.contains('active')
+      ? document.getElementById('ai-messages-area')
+      : document.getElementById('messages-area');
+    const d=document.createElement('div');
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:10px 12px;border-radius:16px;max-width:85%;margin:6px 0;color:#fff';
+    d.innerHTML='🎤 '+dur+'<br><audio controls src="'+url+'" style="width:230px;margin-top:6px"></audio>';
+    area.appendChild(d);area.scrollTop=999999;
+  };
+  recorder.start();
+  panel.style.display='block';
+  panel.querySelector('#bsTime').textContent='0:00';
+  panel.querySelector('#bsPause').innerHTML='⏸&nbsp; Pause';
+  timer=setInterval(()=>{
+    if(recorder.state==='recording'){
+      seconds++;panel.querySelector('#bsTime').textContent=fmt(seconds);
+    }
+  },1000);
+}
+panel.querySelector('#bsTrash').onclick=()=>{cancelled=true;if(recorder)recorder.stop()};
+panel.querySelector('#bsSendVoice').onclick=()=>{cancelled=false;if(recorder)recorder.stop()};
+panel.querySelector('#bsPause').onclick=function(){
+  if(!recorder)return;
+  if(recorder.state==='recording'){recorder.pause();this.innerHTML='▶&nbsp; Resume'}
+  else if(recorder.state==='paused'){recorder.resume();this.innerHTML='⏸&nbsp; Pause'}
+};
+
+// Tap green mic = start recording panel
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(b&&b.textContent.trim()==='🎤'&&e.clientY>innerHeight-220){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    start();
+  }
+},true);
+})();
+</script>
 </body>
 </html>
