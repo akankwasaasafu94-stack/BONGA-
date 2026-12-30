@@ -1994,5 +1994,65 @@ openNewChatModal=function(){
 document.getElementById('user-pill').style.display='none';
 document.querySelector('.top-actions').style.display='none';
 </script>
+<script>
+(function(){
+const style=document.createElement('style');
+style.textContent='.bubble{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}';
+document.head.appendChild(style);
+
+let timer=null;
+
+function showDelete(index,isAI){
+  const chat=isAI?state.chats.find(c=>c.isAI):state.chats.find(c=>c.id===currentChatId);
+  if(!chat||!chat.messages[index])return;
+  const msg=chat.messages[index];
+  const mine=msg.sender==='out';
+
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;inset:0;background:#000a;z-index:100003;display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial';
+  box.innerHTML=`
+  <div style="background:#1f2c34;color:#fff;border-radius:18px;padding:22px;width:100%;max-width:340px">
+    <div style="font-size:18px;margin-bottom:18px">Delete message?</div>
+    ${mine?'<div id="delEveryone" style="padding:14px 4px;color:#25d366;font-size:16px;cursor:pointer">Delete for everyone</div>':''}
+    <div id="delMe" style="padding:14px 4px;color:#25d366;font-size:16px;cursor:pointer">Delete for me</div>
+    <div id="delCancel" style="padding:14px 4px;color:#8696a0;font-size:16px;cursor:pointer;text-align:right">Cancel</div>
+  </div>`;
+  document.body.appendChild(box);
+
+  function refresh(){
+    saveState();
+    if(isAI)renderAIMessages(chat);else renderChatMessages(chat);
+    renderChatList();box.remove();
+  }
+  box.querySelector('#delCancel').onclick=()=>box.remove();
+  box.onclick=e=>{if(e.target===box)box.remove()};
+  box.querySelector('#delMe').onclick=()=>{
+    chat.messages.splice(index,1);refresh();
+  };
+  const everyone=box.querySelector('#delEveryone');
+  if(everyone)everyone.onclick=()=>{
+    msg.text='🚫 You deleted this message';
+    refresh();
+  };
+}
+
+document.addEventListener('touchstart',e=>{
+  const bubble=e.target.closest('.bubble');
+  if(!bubble)return;
+  const area=bubble.parentElement;
+  const index=[...area.querySelectorAll('.bubble')].indexOf(bubble);
+  const isAI=area.id==='ai-messages-area';
+  timer=setTimeout(()=>{if(navigator.vibrate)navigator.vibrate(50);showDelete(index,isAI)},600);
+},{passive:true});
+
+['touchend','touchmove','touchcancel'].forEach(ev=>
+  document.addEventListener(ev,()=>clearTimeout(timer),{passive:true})
+);
+
+document.addEventListener('contextmenu',e=>{
+  if(e.target.closest('.bubble'))e.preventDefault();
+});
+})();
+</script>
 </body>
 </html>
