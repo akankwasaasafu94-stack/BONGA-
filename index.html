@@ -3403,5 +3403,117 @@ setInterval(()=>{
 },800);
 })();
 </script>
+<script>
+(function(){
+const aiChat=()=>state.chats.find(c=>/asafu/i.test(c.name||''))||getAIChat();
+const asafuOpen=()=>[...document.querySelectorAll('*')].some(el=>{
+  if(el.children.length||el.textContent.trim()!=='ASAFU AI')return false;
+  const r=el.getBoundingClientRect();return r.top>=0&&r.top<200;
+});
+const visibleArea=()=>{
+  const areas=[...document.querySelectorAll('div')].filter(d=>{
+    const s=getComputedStyle(d),b=d.getBoundingClientRect();
+    return (s.overflowY==='auto'||s.overflowY==='scroll')&&b.height>300&&b.width>200&&b.bottom>0;
+  });
+  return areas.sort((a,b)=>b.getBoundingClientRect().height-a.getBoundingClientRect().height)[0];
+};
+function openDB(){return new Promise((res,rej)=>{
+  const r=indexedDB.open('bongaMedia',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('media');
+  r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error);
+})}
+async function idbSet(k,v){const db=await openDB();return new Promise(res=>{
+  const tx=db.transaction('media','readwrite');tx.objectStore('media').put(v,k);tx.oncomplete=res;
+})}
+async function idbGet(k){const db=await openDB();return new Promise(res=>{
+  const rq=db.transaction('media').objectStore('media').get(k);
+  rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);
+})}
+async function saveMedia(blob,type){
+  const chat=aiChat();if(!chat)return null;
+  const id='x'+Date.now()+Math.random().toString(16).slice(2,6);
+  await idbSet(id,blob);
+  chat.messages.push({sender:'out',text:'',media:'idb:'+id,mediaId:id,mediaType:type,time:nowTime()});
+  saveState();return id;
+}
+function askASAFU(text){
+  const box=[...document.querySelectorAll('input,textarea')].find(i=>{
+    const r=i.getBoundingClientRect();
+    return i.type!=='file'&&r.width>100&&r.bottom>innerHeight-220;
+  });
+  if(!box)return;
+  box.focus();box.value=text;
+  box.dispatchEvent(new Event('input',{bubbles:true}));
+  box.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,bubbles:true}));
+  setTimeout(()=>{
+    if(box.value===text){
+      const btn=document.elementFromPoint(innerWidth*0.94,innerHeight-85)?.closest('button');
+      if(btn)btn.click();
+    }
+  },700);
+}
+function pick(camera){
+  const input=document.createElement('input');
+  input.type='file';input.accept='image/*,video/*';
+  if(camera)input.capture='environment';
+  input.onchange=async()=>{
+    const file=input.files[0];if(!file)return;
+    const type=file.type.startsWith('video/')?'video':'image';
+    const id=await saveMedia(file,type);
+    const d=document.createElement('div');
+    d.dataset.savedMedia=id;
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0;margin-left:auto;width:fit-content';
+    d.innerHTML=type==='video'
+      ?'<video controls playsinline src="'+URL.createObjectURL(file)+'" style="width:240px;max-width:100%;border-radius:12px;display:block"></video>'
+      :'<img src="'+URL.createObjectURL(file)+'" style="width:240px;max-width:100%;border-radius:12px;display:block">';
+    const area=visibleArea();area.appendChild(d);area.scrollTop=999999;
+    setTimeout(()=>askASAFU(type==='video'?'I sent you a video 🎬 Please react to it':'I sent you an image 🖼️ Please react to it'),1000);
+  };
+  input.click();
+}
+window.addEventListener('click',e=>{
+  if(!asafuOpen()||e.clientY<innerHeight-220)return;
+  const x=e.clientX/innerWidth;
+  if(x>0.66&&x<0.78){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();pick(false)}
+  else if(x>=0.78&&x<0.89){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();pick(true)}
+},true);
+// Voice: save + ASAFU replies
+let lastAudio=document.querySelectorAll('audio').length;
+setInterval(async()=>{
+  const audios=document.querySelectorAll('audio');
+  if(audios.length>lastAudio){
+    lastAudio=audios.length;
+    if(!asafuOpen())return;
+    const el=audios[audios.length-1];
+    try{
+      const blob=await(await fetch(el.src)).blob();
+      const id=await saveMedia(blob,'audio');
+      el.closest('div').dataset.savedMedia=id;
+    }catch(e){}
+    setTimeout(()=>askASAFU('I sent you a voice message 🎤 Please reply to me'),1000);
+  }
+},800);
+// Restore saved ASAFU media when returning
+setInterval(async()=>{
+  if(!asafuOpen())return;
+  const chat=aiChat(),area=visibleArea();
+  if(!chat||!area)return;
+  for(const m of chat.messages.filter(m=>m.media&&m.media.startsWith('idb:'))){
+    if(area.querySelector('[data-saved-media="'+m.mediaId+'"]'))continue;
+    const blob=await idbGet(m.mediaId);if(!blob)continue;
+    const url=URL.createObjectURL(blob);
+    const d=document.createElement('div');
+    d.dataset.savedMedia=m.mediaId;
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0;margin-left:auto;width:fit-content;color:#fff';
+    d.innerHTML=m.mediaType==='video'
+      ?'<video controls playsinline src="'+url+'" style="width:240px;max-width:100%;border-radius:12px;display:block"></video>'
+      :m.mediaType==='audio'
+      ?'🎤 Voice<br><audio controls src="'+url+'" style="width:230px;margin-top:6px"></audio>'
+      :'<img src="'+url+'" style="width:240px;max-width:100%;border-radius:12px;display:block">';
+    area.appendChild(d);
+  }
+},1500);
+})();
+</script>
 </body>
 </html>
