@@ -2398,5 +2398,60 @@ document.addEventListener('click',e=>{
   });
 })();
 </script>
+<script>
+(function(){
+const input=document.getElementById('ai-input');
+const send=document.getElementById('ai-send-btn');
+if(!input||!send)return;
+
+const file=document.createElement('input');
+file.type='file';
+file.accept='image/*,.pdf,.txt,.doc,.docx';
+file.style.display='none';
+document.body.appendChild(file);
+
+function makeBtn(icon,title){
+  const b=document.createElement('button');
+  b.type='button';b.textContent=icon;b.title=title;
+  b.style.cssText='background:transparent;border:0;font-size:21px;cursor:pointer;padding:6px;flex-shrink:0';
+  return b;
+}
+const attachBtn=makeBtn('📎','Attach file');
+const micBtn=makeBtn('🎤','Voice recording');
+send.parentNode.insertBefore(attachBtn,send);
+send.parentNode.insertBefore(micBtn,send);
+
+attachBtn.onclick=()=>file.click();
+file.onchange=()=>{
+  const f=file.files[0];if(!f)return;
+  if(f.type.startsWith('image/')){
+    const img=document.createElement('img');
+    img.src=URL.createObjectURL(f);
+    img.style.cssText='max-width:75%;border-radius:16px;align-self:flex-end;margin:6px 0';
+    document.getElementById('ai-messages-area').appendChild(img);
+    input.value='Describe this attached image: '+f.name;
+  }else{
+    input.value='I attached a file: '+f.name+'. Help me with it.';
+  }
+  input.focus();
+};
+
+micBtn.onclick=()=>{
+  const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!Rec){alert('Voice needs Chrome sir');return}
+  const rec=new Rec();
+  rec.lang='en-UG';
+  micBtn.textContent='🔴';
+  input.placeholder='Listening... speak now';
+  rec.onresult=e=>{
+    input.value=e.results[0][0].transcript;
+    sendAIMessage();
+  };
+  rec.onend=()=>{micBtn.textContent='🎤';input.placeholder='Ask ASAFU AI...'};
+  rec.onerror=rec.onend;
+  rec.start();
+};
+})();
+</script>
 </body>
 </html>
