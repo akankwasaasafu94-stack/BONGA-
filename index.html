@@ -1853,5 +1853,30 @@ try{
   firebase.auth().settings.appVerificationDisabledForTesting = true;
 }catch(e){}
 </script>
+<script>
+(function(){
+try{
+firebase.auth().setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+firebase.auth().onAuthStateChanged(function(user){
+  if(!user)return;
+  setTimeout(function(){
+    document.querySelectorAll('div,section').forEach(function(el){
+      if(el.textContent.includes('Enter your phone number') && el.textContent.includes('Next') && el.querySelector('input')){
+        let p=el;
+        for(let i=0;i<5&&p.parentElement;i++){
+          if(p.parentElement.textContent.includes('Chats'))break;
+          p=p.parentElement;
+        }
+        p.style.display='none';
+      }
+      if(el.textContent.includes('Chats') && getComputedStyle(el).display==='none'){
+        el.style.display='block';
+      }
+    });
+  },800);
+});
+}catch(e){}
+})();
+</script>
 </body>
 </html>
