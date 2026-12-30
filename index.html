@@ -2453,5 +2453,49 @@ micBtn.onclick=()=>{
 };
 })();
 </script>
+<script>
+(function(){
+function addTools(inputId,areaId,sendFn){
+  const input=document.getElementById(inputId);
+  if(!input||input.dataset.tools)return;
+  input.dataset.tools='1';
+  const send=input.parentNode.querySelector('button:last-child');
+  const file=document.createElement('input');
+  file.type='file';file.accept='image/*,.pdf,.txt,.doc,.docx';file.style.display='none';
+  document.body.appendChild(file);
+  function btn(icon){
+    const b=document.createElement('button');
+    b.type='button';b.textContent=icon;
+    b.style.cssText='background:transparent;border:0;font-size:21px;padding:6px;flex-shrink:0;cursor:pointer';
+    input.parentNode.insertBefore(b,send);
+    return b;
+  }
+  const attach=btn('📎'), mic=btn('🎤');
+  attach.onclick=()=>file.click();
+  file.onchange=()=>{
+    const f=file.files[0];if(!f)return;
+    if(f.type.startsWith('image/')){
+      const img=document.createElement('img');
+      img.src=URL.createObjectURL(f);
+      img.style.cssText='max-width:75%;border-radius:16px;align-self:flex-end;margin:6px 0';
+      document.getElementById(areaId).appendChild(img);
+    }
+    input.value='📎 '+f.name;
+    input.focus();
+  };
+  mic.onclick=()=>{
+    const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+    if(!Rec){alert('Voice needs Chrome sir');return}
+    const rec=new Rec();rec.lang='en-UG';mic.textContent='🔴';
+    rec.onresult=e=>{input.value=e.results[0][0].transcript;if(sendFn)sendFn()};
+    rec.onend=()=>mic.textContent='🎤';
+    rec.onerror=rec.onend;
+    rec.start();
+  };
+}
+addTools('msg-input','messages-area',null);
+addTools('ai-input','ai-messages-area',()=>sendAIMessage());
+})();
+</script>
 </body>
 </html>
