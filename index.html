@@ -2921,5 +2921,69 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+// Shrink icons + mic circle, stop covering attach
+setInterval(()=>{
+  document.querySelectorAll('button').forEach(b=>{
+    const t=b.textContent.trim();
+    if(['😊','📎','📷'].includes(t)){
+      b.style.setProperty('font-size','17px','important');
+      b.style.setProperty('padding','3px 2px','important');
+      b.style.setProperty('filter','grayscale(1)','important');
+      b.style.setProperty('opacity','.8','important');
+      b.style.setProperty('flex-shrink','0','important');
+    }
+    if((t==='🎤'||t==='➤')&&b.getBoundingClientRect().bottom>innerHeight-220){
+      b.style.setProperty('width','44px','important');
+      b.style.setProperty('height','44px','important');
+      b.style.setProperty('min-width','44px','important');
+      b.style.setProperty('font-size','19px','important');
+    }
+  });
+  // Force recording panel visible on top of everything
+  const time=document.getElementById('bsTime');
+  if(time&&time.textContent!=='0:00'){
+    const panel=time.closest('div').parentNode;
+    document.documentElement.appendChild(panel);
+    panel.style.setProperty('display','block','important');
+    panel.style.setProperty('position','fixed','important');
+    panel.style.setProperty('bottom','0','important');
+    panel.style.setProperty('left','0','important');
+    panel.style.setProperty('right','0','important');
+    panel.style.setProperty('z-index','2147483647','important');
+    panel.style.setProperty('background','#111b21','important');
+  }
+},400);
+
+// Attach: window click capture beats old sheet handler
+const file=document.createElement('input');
+file.type='file';file.multiple=true;
+file.accept='image/*,video/*,.pdf,.txt,.doc,.docx';
+file.style.display='none';
+document.body.appendChild(file);
+window.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(b&&b.textContent.trim()==='📎'){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    file.click();
+  }
+},true);
+file.addEventListener('change',()=>{
+  const area=document.getElementById('ai-screen')?.classList.contains('active')
+    ?document.getElementById('ai-messages-area')
+    :document.getElementById('messages-area');
+  [...file.files].forEach(f=>{
+    const d=document.createElement('div');
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0;color:#fff';
+    if(f.type.startsWith('image/'))d.innerHTML='<img src="'+URL.createObjectURL(f)+'" style="width:100%;border-radius:12px;display:block">';
+    else if(f.type.startsWith('video/'))d.innerHTML='<video controls playsinline src="'+URL.createObjectURL(f)+'" style="width:100%;border-radius:12px;display:block"></video>';
+    else d.textContent='📄 '+f.name;
+    area.appendChild(d);
+  });
+  area.scrollTop=999999;file.value='';
+});
+})();
+</script>
 </body>
 </html>
