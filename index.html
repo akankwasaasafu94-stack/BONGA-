@@ -3118,5 +3118,47 @@ window.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<style>
+#bsTrash{
+  width:62px !important;height:62px !important;min-width:62px !important;
+  border-radius:50% !important;background:#3a0d18 !important;
+  border:0 !important;display:grid !important;place-items:center !important;
+}
+#bsPause{
+  flex:1 !important;height:62px !important;border-radius:32px !important;
+  background:#2a3942 !important;color:#fff !important;border:0 !important;
+  font-size:17px !important;display:flex !important;
+  align-items:center !important;justify-content:center !important;gap:14px !important;
+}
+#bsSendVoice{
+  width:66px !important;height:66px !important;min-width:66px !important;
+  border-radius:50% !important;background:#25D366 !important;border:0 !important;
+  display:grid !important;place-items:center !important;
+}
+#bsTime{font-size:22px !important;color:#fff !important}
+</style>
+<script>
+setInterval(()=>{
+  const trash=document.getElementById('bsTrash');
+  if(trash&&!trash.dataset.svg){
+    trash.dataset.svg='1';
+    trash.innerHTML='<svg width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="#f43f5e" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
+  }
+  const pause=document.getElementById('bsPause');
+  if(pause){
+    const label=pause.textContent.includes('Resume')?'Resume':'Pause';
+    const icon=label==='Pause'
+      ?'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>'
+      :'<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M7 4l13 8-13 8z"/></svg>';
+    const html=icon+'<span>'+label+'</span>';
+    if(pause.innerHTML!==html)pause.innerHTML=html;
+  }
+  const send=document.getElementById('bsSendVoice');
+  if(send&&!send.dataset.svg){
+    send.dataset.svg='1';
+    send.innerHTML='<svg width="30" height="30" viewBox="0 0 24 24" fill="#111"><path d="M3 11l18-8-8 18-2.5-7.5z"/></svg>';
+  }
+},400);
+</script>
 </body>
 </html>
