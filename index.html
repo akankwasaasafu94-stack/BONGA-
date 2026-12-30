@@ -2117,5 +2117,85 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+// 1. ASAFU for EVERY user, pinned in chat list
+if(!state.chats.some(c=>c.isAI)){
+  state.chats.unshift({id:'asafu-ai',name:'ASAFU AI',avatar:'✦',isAI:true,unread:0,
+    messages:[{sender:'in',text:'Hello! I am ASAFU AI 🤣 Ask me anything.',time:''}]});
+  saveState();
+}
+if(typeof renderChatList==='function')renderChatList();
+
+// 2. Floating ASAFU button, bottom-right like WhatsApp
+const btn=document.createElement('div');
+btn.textContent='✦';
+btn.style.cssText='position:fixed;right:18px;bottom:96px;width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899,#f59e0b);color:#fff;font-size:28px;display:flex;align-items:center;justify-content:center;z-index:99990;box-shadow:0 4px 18px #0008;cursor:pointer';
+document.body.appendChild(btn);
+
+let history=JSON.parse(localStorage.asafuHistory||'[]');
+if(!history.length)history=[{role:'assistant',content:'Hello! I am ASAFU AI ✦ Ask me anything, I will answer properly.'}];
+
+function openASAFU(){
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;inset:0;background:#0b141a;z-index:100006;display:flex;flex-direction:column;font-family:Arial;color:#fff';
+  box.innerHTML=`
+   <div style="display:flex;align-items:center;gap:14px;padding:14px 16px;background:#1f2c34">
+     <span id="asafuBack" style="font-size:26px;cursor:pointer">←</span>
+     <div style="width:42px;height:42px;border-radius:50%;background:linear-gradient(135deg,#7c3aed,#ec4899);display:flex;align-items:center;justify-content:center;font-size:22px">✦</div>
+     <div><div style="font-weight:bold;font-size:17px">ASAFU AI</div>
+     <div style="color:#25d366;font-size:13px">online</div></div>
+   </div>
+   <div id="asafuMsgs" style="flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px"></div>
+   <div style="display:flex;gap:10px;padding:12px;align-items:center">
+     <input id="asafuInput" placeholder="Ask ASAFU AI..." style="flex:1;background:#1f2c34;border:0;outline:0;color:#fff;border-radius:28px;padding:15px 18px;font-size:16px">
+     <button id="asafuSend" style="width:52px;height:52px;border-radius:50%;border:0;background:#6d28d9;color:#fff;font-size:22px">➤</button>
+   </div>`;
+  document.body.appendChild(box);
+  const area=box.querySelector('#asafuMsgs');
+  const input=box.querySelector('#asafuInput');
+
+  function draw(){
+    area.innerHTML=history.map(m=>`
+      <div class="bubble" style="max-width:82%;padding:11px 14px;border-radius:14px;line-height:1.45;white-space:pre-wrap;${m.role==='user'?'align-self:flex-end;background:#6d28d9':'align-self:flex-start;background:#1f2c34'}">${m.content.replace(/</g,'&lt;')}</div>`).join('');
+    area.scrollTop=area.scrollHeight;
+  }
+  draw();
+  box.querySelector('#asafuBack').onclick=()=>box.remove();
+
+  async function send(){
+    const text=input.value.trim();if(!text)return;
+    input.value='';
+    history.push({role:'user',content:text});draw();
+    history.push({role:'assistant',content:'ASAFU is thinking... ✦'});draw();
+    try{
+      const res=await fetch('https://text.pollinations.ai/openai',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({model:'openai',messages:[
+          {role:'system',content:'You are ASAFU AI, the friendly AI assistant inside BONGA chat app from Uganda. Answer correctly, clearly and helpfully like Meta AI. Be brief unless asked for detail. Use emojis lightly.'},
+          ...history.slice(0,-1).slice(-12)
+        ]})
+      });
+      const data=await res.json();
+      history[history.length-1].content=data.choices?.[0]?.message?.content||'Sorry sir, try again.';
+    }catch(e){
+      history[history.length-1].content='Network problem sir 😅 Check internet and ask again.';
+    }
+    localStorage.asafuHistory=JSON.stringify(history.slice(-50));
+    draw();
+  }
+  box.querySelector('#asafuSend').onclick=send;
+  input.onkeydown=e=>{if(e.key==='Enter')send()};
+}
+btn.onclick=openASAFU;
+
+// Tapping ASAFU in chat list also opens it
+document.addEventListener('click',e=>{
+  if(e.target.closest('.chat-item')?.textContent.includes('ASAFU AI')){
+    e.preventDefault();e.stopPropagation();openASAFU();
+  }
+},true);
+})();
+</script>
 </body>
 </html>
