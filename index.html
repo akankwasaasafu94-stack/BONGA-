@@ -2054,5 +2054,68 @@ document.addEventListener('contextmenu',e=>{
 });
 })();
 </script>
+<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<script>
+(function(){
+function myData(){
+  const name=state.user?.name||'BONGA User';
+  const phone=state.user?.phone||'';
+  return location.origin+location.pathname+'?addName='+encodeURIComponent(name)+'&addPhone='+encodeURIComponent(phone);
+}
+function addContact(name,phone){
+  if(!name||!phone)return alert('Invalid BONGA QR');
+  let contacts=JSON.parse(localStorage.bongaContacts2||'[]');
+  if(!contacts.some(c=>c.phone===phone)){
+    contacts.unshift({name,phone});
+    localStorage.bongaContacts2=JSON.stringify(contacts);
+  }
+  alert('Contact saved ✅\n'+name+'\n'+phone);
+}
+// If someone opened your QR link
+const params=new URLSearchParams(location.search);
+if(params.get('addPhone')){
+  setTimeout(()=>addContact(params.get('addName'),params.get('addPhone')),800);
+}
+
+function openQR(){
+  if(!state.user?.phone)return alert('Login with phone first sir');
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;inset:0;background:#0b141a;z-index:100004;color:#fff;font-family:Arial;overflow:auto;padding:20px;text-align:center';
+  box.innerHTML=`
+   <div style="display:flex;align-items:center;gap:20px;text-align:left">
+     <span id="qrBack" style="font-size:28px;cursor:pointer">←</span>
+     <div style="font-size:20px">My QR code</div>
+   </div>
+   <div style="background:#fff;border-radius:24px;padding:24px;margin:34px auto 18px;max-width:320px;color:#111">
+     <img src="https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=${encodeURIComponent(myData())}" style="width:260px;height:260px">
+     <div style="font-size:20px;font-weight:bold;margin-top:14px">${state.user.name}</div>
+     <div style="color:#666;margin-top:4px">${state.user.phone}</div>
+   </div>
+   <p style="color:#8696a0">Let another BONGA user scan this to add you</p>
+   <button id="qrScan" style="background:#6d28d9;color:#fff;border:0;border-radius:28px;padding:15px 28px;font-size:16px;font-weight:bold;margin-top:24px">📷 Scan QR code</button>
+   <div id="qrReader" style="max-width:340px;margin:22px auto"></div>`;
+  document.body.appendChild(box);
+  box.querySelector('#qrBack').onclick=()=>box.remove();
+  box.querySelector('#qrScan').onclick=async()=>{
+    try{
+      const scanner=new Html5Qrcode('qrReader');
+      await scanner.start({facingMode:'environment'},{fps:10,qrbox:240},
+        async text=>{
+          await scanner.stop();box.remove();
+          try{
+            const u=new URL(text);
+            addContact(u.searchParams.get('addName'),u.searchParams.get('addPhone'));
+          }catch(e){alert('Scanned: '+text)}
+        },()=>{});
+    }catch(e){alert('Camera blocked. Allow camera permission and try again.')}
+  };
+}
+document.addEventListener('click',e=>{
+  if(e.target.textContent.trim()==='▦'){
+    e.preventDefault();e.stopPropagation();openQR();
+  }
+},true);
+})();
+</script>
 </body>
 </html>
