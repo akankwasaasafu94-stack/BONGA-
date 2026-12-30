@@ -3193,5 +3193,67 @@ setInterval(()=>{
 },100);
 })();
 </script>
+<script>
+(function(){
+// Redraw saved media when chat reopens
+function appendSaved(chat,areaId){
+  const area=document.getElementById(areaId);
+  if(!area||!chat)return;
+  chat.messages.filter(m=>m.media).forEach(m=>{
+    if(area.querySelector('[data-saved-media="'+m.mediaId+'"]'))return;
+    const d=document.createElement('div');
+    d.dataset.savedMedia=m.mediaId;
+    d.style.cssText='align-self:flex-end;background:#005c4b;padding:6px;border-radius:16px;max-width:82%;margin:6px 0;margin-left:auto;width:fit-content';
+    d.innerHTML=m.mediaType==='video'
+      ?'<video controls playsinline src="'+m.media+'" style="width:240px;max-width:100%;border-radius:12px;display:block"></video>'
+      :'<img src="'+m.media+'" style="width:240px;max-width:100%;border-radius:12px;display:block">';
+    area.appendChild(d);
+  });
+  area.scrollTop=999999;
+}
+const oldRenderChat=renderChatMessages;
+renderChatMessages=function(chat){oldRenderChat(chat);appendSaved(chat,'messages-area')};
+const oldRenderAI=renderAIMessages;
+renderAIMessages=function(chat){oldRenderAI(chat);appendSaved(chat,'ai-messages-area')};
+
+// Save new image/video bubbles into memory
+setInterval(()=>{
+  document.querySelectorAll('img[src^="blob:"],video[src^="blob:"]').forEach(async el=>{
+    if(el.dataset.saving)return;
+    el.dataset.saving='1';
+    try{
+      const blob=await(await fetch(el.src)).blob();
+      let dataUrl;
+      if(blob.type.startsWith('image/')){
+        dataUrl=await new Promise(res=>{
+          const img=new Image();
+          img.onload=()=>{
+            const scale=Math.min(1,900/img.width);
+            const c=document.createElement('canvas');
+            c.width=img.width*scale;c.height=img.height*scale;
+            c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+            res(c.toDataURL('image/jpeg',0.75));
+          };
+          img.src=el.src;
+        });
+      }else{
+        if(blob.size>2500000){alert('Video too big to save sir, send shorter video');return}
+        dataUrl=await new Promise(res=>{
+          const r=new FileReader();r.onload=()=>res(r.result);r.readAsDataURL(blob);
+        });
+      }
+      const isAI=document.getElementById('ai-screen')?.classList.contains('active');
+      const chat=isAI?getAIChat():state.chats.find(c=>c.id===currentChatId);
+      if(!chat)return;
+      const id='m'+Date.now()+Math.random().toString(16).slice(2,6);
+      chat.messages.push({sender:'out',text:'',media:dataUrl,mediaId:id,
+        mediaType:blob.type.startsWith('video/')?'video':'image',time:nowTime()});
+      el.closest('div').dataset.savedMedia=id;
+      saveState();
+    }catch(e){console.log(e)}
+  });
+},1000);
+})();
+</script>
 </body>
 </html>
