@@ -2561,5 +2561,99 @@ waBar('msg-input','messages-area',()=>sendChatMessage());
 waBar('ai-input','ai-messages-area',()=>sendAIMessage());
 })();
 </script>
+<script>
+(function(){
+const sheet=document.createElement('div');
+sheet.style.cssText='display:none;position:fixed;left:0;right:0;bottom:0;background:#111b21;z-index:100002;border-radius:24px 24px 0 0;padding:14px 10px 22px;font-family:Arial;color:#fff;box-shadow:0 -6px 30px #000a';
+sheet.innerHTML=`
+<div style="width:44px;height:5px;background:#8696a0;border-radius:4px;margin:0 auto 18px"></div>
+<div id="bsGrid" style="display:grid;grid-template-columns:repeat(4,1fr);gap:18px 6px;text-align:center;font-size:13px"></div>
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:3px;margin-top:18px">
+ <div id="bsCamera" style="background:#1f2c34;aspect-ratio:1;display:grid;place-items:center;text-align:center;cursor:pointer">📷<br>Camera</div>
+ <div style="background:#1f2c34;aspect-ratio:1;display:grid;place-items:center;color:#8696a0;font-size:12px;padding:6px;text-align:center">Tap Gallery<br>to see photos</div>
+ <div style="background:#1f2c34;aspect-ratio:1"></div>
+ <div style="background:#1f2c34;aspect-ratio:1"></div>
+</div>`;
+document.body.appendChild(sheet);
+
+const file=document.createElement('input');
+file.type='file';file.multiple=true;file.style.display='none';
+document.body.appendChild(file);
+
+function area(){
+  return document.getElementById('ai-screen').classList.contains('active')
+    ? document.getElementById('ai-messages-area')
+    : document.getElementById('messages-area');
+}
+function bubble(html){
+  const d=document.createElement('div');
+  d.style.cssText='align-self:flex-end;background:#005c4b;color:#fff;padding:12px 14px;border-radius:16px;max-width:85%;margin:6px 0;font-size:15px;line-height:1.45';
+  d.innerHTML=html;area().appendChild(d);area().scrollTop=999999;
+  sheet.style.display='none';
+}
+function pick(accept,capture){
+  file.accept=accept;
+  if(capture)file.setAttribute('capture','environment');else file.removeAttribute('capture');
+  sheet.style.display='none';file.click();
+}
+file.onchange=()=>{
+  [...file.files].forEach(f=>{
+    if(f.type.startsWith('image/'))bubble('<img src="'+URL.createObjectURL(f)+'" style="max-width:100%;border-radius:12px">');
+    else if(f.type.startsWith('video/'))bubble('<video controls src="'+URL.createObjectURL(f)+'" style="max-width:100%;border-radius:12px"></video>');
+    else bubble('📄 '+f.name);
+  });
+  file.value='';
+};
+
+const items=[
+ ['📄','#7c3aed','Document',()=>pick('.pdf,.doc,.docx,.txt')],
+ ['🖼️','#2563eb','Gallery',()=>pick('image/*,video/*')],
+ ['🏪','#059669','Catalog',()=>bubble('🏪 <b>BONGA Catalog</b><br>No products yet')],
+ ['⚡','#eab308','Quick Reply',()=>bubble('👍 Okay sir')],
+ ['📍','#16a34a','Location',()=>{
+    navigator.geolocation.getCurrentPosition(p=>{
+      bubble('📍 <a style="color:#53bdeb" target="_blank" href="https://maps.google.com/?q='+p.coords.latitude+','+p.coords.longitude+'">My location</a>');
+    },()=>alert('Allow location sir'));
+  }],
+ ['👤','#2563eb','Contact',async()=>{
+    if(navigator.contacts){
+      const c=await navigator.contacts.select(['name','tel']);
+      if(c[0])bubble('👤 <b>'+(c[0].name||'')+'</b><br>'+(c[0].tel||''));
+    }else{
+      const n=prompt('Contact name'),p=prompt('Phone number');
+      if(n)bubble('👤 <b>'+n+'</b><br>'+(p||''));
+    }
+  }],
+ ['📊','#f59e0b','Poll',()=>{
+    const q=prompt('Poll question');if(!q)return;
+    const a=prompt('Option 1','Yes'),b=prompt('Option 2','No');
+    bubble('📊 <b>'+q+'</b><br><br>○ '+a+'<br>○ '+b);
+  }],
+ ['📅','#db2777','Event',()=>{
+    const n=prompt('Event name');if(!n)return;
+    const d=prompt('Date and time');
+    bubble('📅 <b>'+n+'</b><br>'+(d||''));
+  }]
+];
+const grid=sheet.querySelector('#bsGrid');
+items.forEach(([icon,color,label,fn])=>{
+  const d=document.createElement('div');
+  d.style.cursor='pointer';
+  d.innerHTML='<div style="width:58px;height:58px;margin:0 auto 7px;border:1.5px solid #2a3942;border-radius:20px;display:grid;place-items:center;font-size:26px;color:'+color+'">'+icon+'</div>'+label;
+  d.onclick=fn;grid.appendChild(d);
+});
+sheet.querySelector('#bsCamera').onclick=()=>pick('image/*',true);
+
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(b&&b.textContent.trim()==='📎'){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    sheet.style.display=sheet.style.display==='none'?'block':'none';
+  }else if(sheet.style.display==='block'&&!sheet.contains(e.target)){
+    sheet.style.display='none';
+  }
+},true);
+})();
+</script>
 </body>
 </html>
