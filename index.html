@@ -4059,5 +4059,39 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+const inChat=()=>[...document.querySelectorAll('input,textarea')].some(i=>{
+  const r=i.getBoundingClientRect();
+  return i.type!=='file'&&r.width>100&&r.bottom>innerHeight-220&&/message/i.test(i.placeholder||'');
+});
+// BLOCK gallery picker outside chat, camera top-right allowed
+const origClick=HTMLInputElement.prototype.click;
+HTMLInputElement.prototype.click=function(){
+  if(this.type==='file'&&!inChat()&&!window.__bongaCamera){
+    return; // gallery blocked sir
+  }
+  window.__bongaCamera=false;
+  return origClick.call(this);
+};
+document.addEventListener('click',e=>{
+  if(e.target.textContent.trim()==='📷')window.__bongaCamera=true;
+},true);
+// AI buttons: hide on Welcome, show only on home
+setInterval(()=>{
+  const welcome=[...document.querySelectorAll('*')].some(el=>
+    el.children.length===0&&/Welcome to BONGA/.test(el.textContent)&&el.getBoundingClientRect().top>0);
+  const home=[...document.querySelectorAll('*')].some(el=>
+    el.children.length===0&&el.textContent.trim()==='Favorites'&&el.getBoundingClientRect().top>0&&el.getBoundingClientRect().top<300);
+  document.querySelectorAll('button,div').forEach(el=>{
+    const t=el.textContent.trim();
+    if(t==='✦'||t==='✨'||t.includes('Ask ASAFU AI')){
+      if(welcome||!home)el.style.setProperty('display','none','important');
+      else el.style.removeProperty('display');
+    }
+  });
+},500);
+})();
+</script>
 </body>
 </html>
