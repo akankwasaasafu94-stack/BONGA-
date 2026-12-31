@@ -3025,5 +3025,49 @@ new MutationObserver(()=>setTimeout(gate,50)).observe(document.body,{childList:t
 gate();
 })();
 </script>
+<script>
+(function(){
+function visible(e){if(!e)return false;let r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>0&&r.height>0&&s.display!='none'&&s.visibility!='hidden';}
+function isAsafu(){
+let inputs=[...document.querySelectorAll('textarea,input')].filter(visible);
+return inputs.some(i=>(i.placeholder||'').startsWith('Ask ASAFU AI')&&!(i.placeholder||'').includes('Search'));
+}
+function toast(t){let d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;z-index:100010;font-family:sans-serif;white-space:nowrap';document.body.appendChild(d);setTimeout(()=>d.remove(),2400);}
+function forwardPicker(text){
+let old=document.querySelector('#asafuForward');if(old)old.remove();
+let names=['KISIITA TEACHERS ASSOCIATION','TR.BONY','Tusiime Madam','JOB Kigando','ASAFU AI'];
+let d=document.createElement('div');d.id='asafuForward';
+d.style.cssText='position:fixed;inset:0;background:#0b141a;color:#fff;z-index:100009;font-family:sans-serif;padding:16px;overflow:auto';
+d.innerHTML='<div style="font-size:20px;margin-bottom:16px"><span id="afBack" style="cursor:pointer">←</span>&nbsp;&nbsp;Forward to...</div>'+
+names.map(n=>'<div class="afName" style="display:flex;align-items:center;gap:14px;padding:14px 4px;border-bottom:1px solid #222;cursor:pointer"><div style="width:44px;height:44px;border-radius:50%;background:#7c1dff;display:flex;align-items:center;justify-content:center;font-weight:bold">'+n[0]+'</div><div style="flex:1">'+n+'</div><div style="width:22px;height:22px;border:2px solid #888;border-radius:50%"></div></div>').join('');
+document.body.appendChild(d);
+d.querySelector('#afBack').onclick=()=>d.remove();
+d.querySelectorAll('.afName').forEach((el,i)=>el.onclick=async()=>{await navigator.clipboard.writeText(text);d.remove();toast('Forwarded to '+names[i]);});
+}
+function run(){
+/* kill ALL old icons first */
+document.querySelectorAll('.asafu-actions').forEach(b=>b.remove());
+if(!isAsafu()){document.querySelectorAll('.asafu-final').forEach(b=>b.remove());return;}
+document.querySelectorAll('.message,.msg,.bubble,.message-bubble').forEach(m=>{
+if(!visible(m))return;
+let txt=(m.innerText||'').trim();
+if(txt.includes('✓'))return;
+if(/Chat cleared|How can ASAFU|is typing/i.test(txt))return;
+if(txt.length<25)return;
+if(m.querySelector('.asafu-final'))return;
+let bar=document.createElement('div');bar.className='asafu-final';
+bar.style.cssText='display:flex;gap:24px;padding:8px 0 2px;font-size:19px;color:#fff';
+bar.innerHTML='<span style="cursor:pointer">⧉</span><span style="cursor:pointer">↪</span><span style="cursor:pointer;filter:grayscale(1) brightness(2)">👍</span><span style="cursor:pointer;filter:grayscale(1) brightness(2)">👎</span>';
+let clean=txt.replace(/[⧉↪👍👎]/g,'').trim();
+bar.children[0].onclick=async e=>{e.stopPropagation();await navigator.clipboard.writeText(clean);toast('Copied to clipboard');};
+bar.children[1].onclick=e=>{e.stopPropagation();forwardPicker(clean);};
+bar.children[2].onclick=e=>{e.stopPropagation();bar.remove();m.dataset.done=1;toast('Feedback submitted to ASAFU AI');};
+bar.children[3].onclick=e=>{e.stopPropagation();bar.remove();m.dataset.done=1;toast('Feedback submitted to ASAFU AI');};
+if(!m.dataset.done)m.appendChild(bar);
+});
+}
+setInterval(run,500);run();
+})();
+</script>
 </body>
 </html>
