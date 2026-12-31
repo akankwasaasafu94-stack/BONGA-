@@ -3805,5 +3805,78 @@ dots.onclick=()=>{
 };
 })();
 </script>
+<script>
+(function(){
+const inChat=()=>[...document.querySelectorAll('input,textarea')].some(i=>{
+  const r=i.getBoundingClientRect();
+  return i.type!=='file'&&r.width>100&&r.bottom>innerHeight-220&&/message/i.test(i.placeholder||'');
+});
+// Media only visible inside a chat, never on home screen
+setInterval(()=>{
+  const show=inChat();
+  document.querySelectorAll('img[src^="blob:"],video[src^="blob:"]').forEach(el=>{
+    const bubble=el.closest('div');
+    if(!bubble)return;
+    if(!show)bubble.style.setProperty('display','none','important');
+    else if(bubble.dataset.marked!=='gone')bubble.style.removeProperty('display');
+  });
+},500);
+// Long-press media to mark and delete
+let timer=null;
+const bar=document.createElement('div');
+bar.style.cssText='position:fixed;top:60px;left:0;right:0;z-index:99999;background:#1f2c34;color:#fff;padding:14px 18px;display:none;justify-content:space-between;font-family:sans-serif;font-size:16px';
+bar.innerHTML='<span>1 selected</span><span id="bd-del-media" style="color:#ff5252">🗑️ Delete</span><span id="bd-cancel-media">✕</span>';
+document.body.appendChild(bar);
+let marked=null;
+document.addEventListener('touchstart',e=>{
+  const el=e.target.closest('img,video');if(!el)return;
+  timer=setTimeout(()=>{
+    marked=el.closest('div');
+    marked.dataset.marked='1';
+    marked.style.outline='4px solid #00a884';
+    bar.style.display='flex';
+    if(navigator.vibrate)navigator.vibrate(60);
+  },600);
+},{passive:true});
+document.addEventListener('touchend',()=>clearTimeout(timer));
+document.addEventListener('touchmove',()=>clearTimeout(timer));
+bar.querySelector('#bd-cancel-media').onclick=()=>{
+  if(marked)marked.style.outline='none';
+  bar.style.display='none';marked=null;
+};
+bar.querySelector('#bd-del-media').onclick=async()=>{
+  if(!marked)return;
+  const el=marked.querySelector('img,video');
+  let size=0;
+  try{size=(await(await fetch(el.src)).blob()).size}catch(e){}
+  // Remove this media from every chat memory
+  function openDB(){return new Promise(res=>{
+    const r=indexedDB.open('bongaMedia',1);
+    r.onupgradeneeded=()=>r.result.createObjectStore('media');
+    r.onsuccess=()=>res(r.result);
+  })}
+  async function idbGet(k){const db=await openDB();return new Promise(res=>{
+    const rq=db.transaction('media').objectStore('media').get(k);
+    rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);
+  })}
+  for(const chat of state.chats){
+    const keep=[];
+    for(const m of chat.messages){
+      if(m.media&&m.media.startsWith('idb:')){
+        const blob=await idbGet(m.mediaId);
+        if(blob&&blob.size===size)continue;
+      }
+      keep.push(m);
+    }
+    chat.messages=keep;
+  }
+  saveState();
+  marked.dataset.marked='gone';
+  marked.style.setProperty('display','none','important');
+  bar.style.display='none';marked=null;
+  alert('Deleted 🗑️');
+};
+})();
+</script>
 </body>
 </html>
