@@ -2948,5 +2948,50 @@ new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});
 fix();
 })();
 </script>
+<script>
+(function(){
+let st=document.createElement('style');
+st.textContent=`
+.asafu-actions{display:flex!important;gap:22px!important;padding:8px 0 2px!important}
+.asafu-actions span{color:#fff!important;font-size:19px!important;filter:grayscale(1) brightness(2)!important;cursor:pointer}
+.asafu-ai{text-align:left!important;margin-left:14px!important;margin-right:14px!important;width:auto!important}
+.asafu-ai *{text-align:left!important}
+.asafu-user{margin-left:auto!important;margin-right:12px!important;text-align:left!important}
+`;
+document.head.appendChild(st);
+function toast(t){let d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;z-index:100005;font-family:sans-serif;white-space:nowrap';document.body.appendChild(d);setTimeout(()=>d.remove(),2400);}
+function clean(){
+/* remove useless floating mic */
+document.querySelectorAll('button').forEach(b=>{if(b.textContent.trim()=='🎙️'||b.textContent.trim()=='🎤')b.remove();});
+document.querySelectorAll('.message,.msg,.bubble,.message-bubble').forEach(m=>{
+let txt=m.innerText||'';
+let isUser=txt.includes('✓✓')||/sent|right|user/.test(m.className);
+let bars=m.querySelectorAll('.asafu-actions');
+/* user question: NO icons at all */
+if(isUser){bars.forEach(b=>b.remove());m.classList.add('asafu-user');m.classList.remove('asafu-ai');return;}
+/* AI answer: keep only ONE icon row, at bottom */
+if(bars.length>1)bars.forEach((b,i)=>{if(i>0)b.remove();});
+bars=m.querySelectorAll('.asafu-actions');
+if(bars.length==1&&m.lastElementChild!==bars[0])m.appendChild(bars[0]);
+if(bars.length==1){
+let bar=bars[0];
+bar.innerHTML='<span title="Copy">⧉</span><span title="Forward">↪</span><span title="Like">👍</span><span title="Dislike">👎</span>';
+bar.children[0].onclick=async e=>{e.stopPropagation();await navigator.clipboard.writeText(txt);toast('Copied');};
+bar.children[1].onclick=e=>{e.stopPropagation();navigator.share?navigator.share({text:txt}):toast('Forward');};
+bar.children[2].onclick=e=>{e.stopPropagation();toast('Feedback submitted to ASAFU AI');};
+bar.children[3].onclick=e=>{e.stopPropagation();let old=document.querySelector('#asafuFeed');if(old)old.remove();
+let d=document.createElement('div');d.id='asafuFeed';
+d.style.cssText='position:fixed;left:12px;right:12px;bottom:18px;background:#1f1f2e;color:#fff;border-radius:18px;padding:16px;z-index:100004;font-family:sans-serif';
+d.innerHTML='<b>Bad response</b><p>Help us understand what went wrong.</p>'+['Not relevant','Not accurate','Too repetitive','Harmful or offensive','Something else'].map(x=>'<div style="border:1px solid #555;border-radius:12px;margin:8px 0;padding:13px;cursor:pointer">'+x+'</div>').join('')+'<button style="width:100%;background:#7c1dff;color:#fff;border:0;border-radius:12px;padding:13px;font-size:16px">Submit</button>';
+document.body.appendChild(d);
+d.querySelector('button').onclick=()=>{d.remove();toast('Feedback submitted to ASAFU AI');};
+};
+}
+});
+}
+new MutationObserver(()=>setTimeout(clean,50)).observe(document.body,{childList:true,subtree:true});
+clean();setInterval(clean,1500);
+})();
+</script>
 </body>
 </html>
