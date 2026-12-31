@@ -2482,5 +2482,47 @@ setInterval(()=>{
 },700);
 })();
 </script>
+<script>
+(function(){
+const db=firebase.database();
+const ADMIN_PHONES=['256788855081','256753030708'];
+const digits=p=>String(p||'').replace(/\D/g,'');
+const isAdmin=()=>ADMIN_PHONES.includes(digits(state.user?.phone))||ADMIN_PHONES.includes(digits(firebase.auth().currentUser?.phoneNumber));
+let started=false;
+
+function reportBanner(r){
+  document.getElementById('bonga-report-banner')?.remove();
+  const b=document.createElement('div');b.id='bonga-report-banner';
+  b.style.cssText='position:fixed;top:60px;left:12px;right:12px;z-index:100003;background:#2e1065;color:#fff;border:1px solid #7c3aed;border-radius:18px;padding:16px;font-family:sans-serif;box-shadow:0 10px 34px rgba(0,0,0,.6);cursor:pointer';
+  b.innerHTML='<b>⚠️ New BONGA Report</b><br><span style="color:#d8b4fe">'+escapeHtml(r.reporterName||'Someone')+' reported '+escapeHtml(r.reportedName||'someone')+'</span><br><small>Tap to review</small>';
+  document.body.appendChild(b);
+  b.onclick=()=>{b.remove();if(window.openAdminReports)openAdminReports()};
+  setTimeout(()=>b.remove(),12000);
+  if(navigator.vibrate)navigator.vibrate([200,100,200]);
+  try{
+    const ctx=new (window.AudioContext||window.webkitAudioContext)();
+    const o=ctx.createOscillator(),g=ctx.createGain();
+    o.connect(g);g.connect(ctx.destination);
+    o.frequency.value=880;g.gain.value=0.15;
+    o.start();o.stop(ctx.currentTime+0.35);
+  }catch(e){}
+}
+function startReportListener(){
+  if(started||!isAdmin()||!firebase.auth().currentUser)return;
+  started=true;
+  // Count reports you have not reviewed yet
+  db.ref('reports').orderByChild('status').equalTo('new').once('value').then(snap=>{
+    const n=snap.numChildren();
+    if(n>0)reportBanner({reporterName:n+' new report(s) waiting',reportedName:'tap to review'});
+  }).catch(()=>{});
+  // Live: alert the moment a new report arrives
+  db.ref('reports').orderByChild('timestamp').startAt(Date.now()).on('child_added',snap=>{
+    reportBanner(snap.val());
+  });
+}
+firebase.auth().onAuthStateChanged(()=>setTimeout(startReportListener,1000));
+setInterval(startReportListener,3000);
+})();
+</script>
 </body>
 </html>
