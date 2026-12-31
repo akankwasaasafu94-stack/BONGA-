@@ -2837,5 +2837,77 @@ new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});
 fix();
 })();
 </script>
+<script>
+(function(){
+let st=document.createElement('style');
+st.textContent=`
+.message,.msg,.bubble,.message-bubble{position:static!important;float:none!important;clear:both!important;height:auto!important;max-height:none!important;overflow:visible!important;text-align:left!important;white-space:pre-wrap!important;word-break:break-word!important;line-height:1.5!important;font-size:15.5px!important;margin:5px 12px!important}
+.message.sent,.msg.sent,.message.right,.msg.right,.message.user,.msg.user{align-self:flex-end!important;max-width:78%!important;width:fit-content!important;background:#7c1dff!important;color:#fff!important;padding:8px 12px!important;border-radius:18px 18px 4px 18px!important}
+.message.received,.msg.received,.message.left,.msg.left,.message.ai,.msg.ai,.message.bot,.msg.bot{align-self:flex-start!important;max-width:96%!important;width:96%!important;background:transparent!important;color:#fff!important;padding:4px 2px!important;border-radius:0!important;box-shadow:none!important}
+.asafu-dots{display:inline-flex;gap:4px;padding:8px 4px}.asafu-dots i{width:7px;height:7px;border-radius:50%;background:#bbb;animation:ab 1.2s infinite}.asafu-dots i:nth-child(2){animation-delay:.2s}.asafu-dots i:nth-child(3){animation-delay:.4s}@keyframes ab{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
+.asafu-actions{display:flex;gap:18px;padding:6px 2px;font-size:17px}.asafu-actions span{cursor:pointer;opacity:.85}
+#asafuMenu,#asafuFeed{position:fixed;left:12px;right:12px;bottom:18px;background:#1f1f2e;color:#fff;border-radius:18px;padding:16px;z-index:99999;box-shadow:0 10px 40px rgba(0,0,0,.6);font-family:sans-serif}
+#asafuMenu button,#asafuFeed button{display:block;width:100%;text-align:left;background:none;border:0;color:#fff;padding:12px 6px;font-size:16px}
+#asafuFeed .opt{border:1px solid #555;border-radius:12px;margin:8px 0;padding:13px}
+#asafuFeed .sel{border-color:#7c1dff;background:#2a1245}
+#asafuToast{position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;z-index:100000;font-family:sans-serif}
+`;
+document.head.appendChild(st);
+function toast(t){let d=document.createElement('div');d.id='asafuToast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),2200);}
+function closeAll(){document.querySelectorAll('#asafuMenu,#asafuFeed').forEach(e=>e.remove());}
+function feedback(){
+closeAll();let d=document.createElement('div');d.id='asafuFeed';
+d.innerHTML='<b>Bad response</b><p>Help us understand what went wrong.</p>'+['Not relevant','Not accurate','Too repetitive','Harmful or offensive','Something else'].map(x=>'<div class="opt">'+x+'</div>').join('')+'<button id="afSub" style="background:#7c1dff;text-align:center;border-radius:12px;margin-top:10px">Submit</button>';
+document.body.appendChild(d);
+d.querySelectorAll('.opt').forEach(o=>o.onclick=()=>{d.querySelectorAll('.opt').forEach(x=>x.classList.remove('sel'));o.classList.add('sel');});
+d.querySelector('#afSub').onclick=()=>{closeAll();toast('Feedback sent');};
+}
+function menu(m){
+closeAll();let d=document.createElement('div');d.id='asafuMenu';
+d.innerHTML='<div style="font-size:24px;display:flex;justify-content:space-around;padding:6px">👍 ❤️ 😂 😮 😢 🙏</div><button data-a="reply">↩ Reply</button><button data-a="forward">↪ Forward</button><button data-a="copy">⧉ Copy</button><button data-a="fav">⭐ Favourite</button><button data-a="good">👍 Good Response</button><button data-a="bad">👎 Bad Response</button><button data-a="delete" style="color:#ff6666">🗑 Delete</button>';
+document.body.appendChild(d);
+d.querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+let a=b.dataset.a,text=m.innerText.replace(/⧉|↗|👍|👎/g,'').trim();
+if(a=='copy'){await navigator.clipboard.writeText(text);toast('Copied');}
+if(a=='delete'){m.remove();toast('Deleted');}
+if(a=='fav')toast('Added to favourites ⭐');
+if(a=='good')toast('Feedback submitted');
+if(a=='bad'){feedback();return;}
+if(a=='forward'){if(navigator.share)navigator.share({text});else{await navigator.clipboard.writeText(text);toast('Copied to forward');}}
+if(a=='reply'){let i=document.querySelector('textarea,input[type=text]');if(i){i.value='Reply: '+text.slice(0,60)+'... ';i.focus();}}
+closeAll();
+});
+}
+function fix(){
+document.querySelectorAll('.message,.msg,.bubble,.message-bubble').forEach(m=>{
+if(m.parentElement){m.parentElement.style.display='flex';m.parentElement.style.flexDirection='column';m.parentElement.style.overflowY='auto';}
+if(/ASAFU AI is typing|is typing\.\.\.|thinking/i.test(m.textContent)&&m.textContent.length<40){
+m.style.background='transparent';m.style.boxShadow='none';m.style.width='auto';
+if(!m.querySelector('.asafu-dots'))m.innerHTML='<span class="asafu-dots"><i></i><i></i><i></i></span>';
+return;
+}
+if(m.innerHTML.includes('**'))m.innerHTML=m.innerHTML.replace(/\*\*(.+?)\*\*/g,'<b>$1</b>');
+let isAI=/received|left|ai|bot/.test(m.className);
+if(isAI&&!m.querySelector('.asafu-actions')&&m.textContent.length>20){
+let bar=document.createElement('div');bar.className='asafu-actions';
+bar.innerHTML='<span title="Copy">⧉</span><span title="Share">↗</span><span title="Good">👍</span><span title="Bad">👎</span>';
+bar.children[0].onclick=async()=>{await navigator.clipboard.writeText(m.innerText);toast('Copied');};
+bar.children[1].onclick=()=>navigator.share?navigator.share({text:m.innerText}):toast('Share not supported');
+bar.children[2].onclick=()=>toast('Feedback submitted');
+bar.children[3].onclick=feedback;
+m.appendChild(bar);
+}
+if(!m.dataset.lp){m.dataset.lp=1;let t;
+m.addEventListener('touchstart',()=>t=setTimeout(()=>menu(m),550));
+m.addEventListener('touchend',()=>clearTimeout(t));
+m.addEventListener('contextmenu',e=>{e.preventDefault();menu(m);});
+}
+});
+}
+new MutationObserver(fix).observe(document.body,{childList:true,subtree:true});
+document.addEventListener('click',e=>{if(!e.target.closest('#asafuMenu,#asafuFeed,.message,.msg'))closeAll();});
+fix();
+})();
+</script>
 </body>
 </html>
