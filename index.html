@@ -4093,5 +4093,115 @@ setInterval(()=>{
 },500);
 })();
 </script>
+<script>
+(function(){
+const P='#7c3aed',BG='#0b0b14',CARD='#1a1a2e';
+const contacts=()=>{try{return state.contacts.map(c=>c.name)}catch(e){return['Akankwasa Asafu','JPS-DIRECTOR','Kagame','TR.BONY']}};
+function page(title,html){
+  document.getElementById('bonga-page')?.remove();
+  const d=document.createElement('div');d.id='bonga-page';
+  d.style.cssText=`position:fixed;inset:0;z-index:99999;background:${BG};color:#fff;font-family:sans-serif;overflow-y:auto;padding:64px 0 90px`;
+  d.innerHTML=`<div style="position:fixed;top:54px;left:0;right:0;background:${BG};display:flex;gap:18px;align-items:center;padding:14px 18px;z-index:2"><span id="bp-back" style="font-size:24px">←</span><span style="font-size:20px">${title}</span></div>`+html;
+  document.body.appendChild(d);
+  d.querySelector('#bp-back').onclick=()=>d.remove();
+  return d;
+}
+const btn=(t,id)=>`<button id="${id}" style="position:fixed;left:16px;right:16px;bottom:26px;background:${P};color:#fff;border:none;border-radius:28px;padding:16px;font-size:16px;z-index:3">${t}</button>`;
+function selectContacts(title,nextLabel,onNext){
+  const sel=new Set();
+  const d=page(title,`<div style="padding:6px 18px"><input id="bp-search" placeholder="Name, number, @username, or group" style="width:100%;box-sizing:border-box;background:${CARD};border:none;border-radius:24px;padding:14px 18px;color:#fff;font-size:15px"></div>
+  <div style="padding:14px 20px;color:#a78bfa">Frequently contacted</div>
+  <div id="bp-list">${contacts().map(n=>`<div class="bp-c" data-n="${n}" style="display:flex;align-items:center;gap:16px;padding:13px 20px"><span style="width:46px;height:46px;border-radius:50%;background:${P};display:flex;align-items:center;justify-content:center;font-size:20px">👤</span><span style="flex:1;font-size:16px">${n}</span><span class="bp-check" style="width:24px;height:24px;border:2px solid #888;border-radius:50%;text-align:center;line-height:24px"></span></div>`).join('')}</div>`+btn(nextLabel+' →','bp-next'));
+  d.querySelectorAll('.bp-c').forEach(r=>r.onclick=()=>{
+    const n=r.dataset.n,c=r.querySelector('.bp-check');
+    if(sel.has(n)){sel.delete(n);c.textContent='';c.style.background='transparent'}
+    else{sel.add(n);c.textContent='✓';c.style.background=P}
+  });
+  d.querySelector('#bp-search').oninput=e=>{
+    d.querySelectorAll('.bp-c').forEach(r=>r.style.display=r.dataset.n.toLowerCase().includes(e.target.value.toLowerCase())?'flex':'none');
+  };
+  d.querySelector('#bp-next').onclick=()=>{
+    if(!sel.size)return alert('Select at least one contact sir');
+    onNext([...sel]);
+  };
+}
+function namePage(title,label,desc,onCreate){
+  const d=page(title,`<div style="text-align:center;padding:26px"><div style="width:110px;height:110px;margin:auto;border-radius:28px;background:${CARD};display:flex;align-items:center;justify-content:center;font-size:52px">👥</div><div style="color:#a78bfa;margin-top:10px">Change photo</div></div>
+  <div style="padding:0 20px"><input id="bp-name" placeholder="${label}" maxlength="100" style="width:100%;box-sizing:border-box;background:transparent;border:1px solid ${P};border-radius:12px;padding:16px;color:#fff;font-size:16px">
+  <div style="background:${CARD};border-radius:14px;padding:16px;margin-top:20px;color:#ddd">${desc}</div></div>`+btn('Create →','bp-create'));
+  d.querySelector('#bp-create').onclick=()=>{
+    const name=d.querySelector('#bp-name').value.trim();
+    if(!name)return alert('Enter name sir');
+    onCreate(name);d.remove();
+  };
+}
+function addChat(name,type){
+  try{
+    state.chats.unshift({id:Date.now(),name,type,messages:[{from:'them',text:'Welcome to '+name+' 👊',time:Date.now()}],unread:0});
+    saveState();if(typeof renderChats==='function')renderChats();
+  }catch(e){}
+  alert(name+' created 🎉 Find it in chats sir');
+}
+const actions={
+'New group':()=>selectContacts('New group','Next',sel=>namePage('New group','Group name','Members: '+sel.join(', '),n=>addChat(n,'group'))),
+'New community':()=>{
+  const d=page('New community',`<div style="text-align:center;padding:40px 30px"><div style="font-size:90px">📣👥</div><h2>Create a new community</h2><p style="color:#bbb;line-height:1.6">Bring together a neighborhood, school or more. Create topic-based groups for members, and easily send them admin announcements.</p><p style="color:#a78bfa">See example communities ›</p></div>`+btn('Get started','bp-start'));
+  d.querySelector('#bp-start').onclick=()=>namePage('New community','Community name','Hi everyone! This community is for members to chat in topic-based groups and get important announcements.',n=>addChat(n,'community'));
+},
+'Broadcast lists':()=>{
+  const d=page('Broadcasts',`<div style="display:flex;justify-content:space-between;padding:18px 22px;color:#bbb"><span>This month<br><b style="color:#fff;font-size:20px">0</b><br>Sent</span><span style="text-align:right">01 Dec - 31 Dec<br><b style="color:#fff;font-size:20px">35</b><br>Remaining</span></div><p style="padding:0 22px;color:#a78bfa">Send up to 35 broadcasts per month.</p><div style="text-align:center;color:#888;margin-top:120px">No broadcasts</div>
+  <button id="bp-add" style="position:fixed;right:20px;bottom:30px;width:62px;height:62px;border-radius:18px;border:none;background:${P};color:#fff;font-size:30px">+</button>`);
+  d.querySelector('#bp-add').onclick=()=>selectContacts('New broadcast','Create',sel=>{alert('Broadcast list created with '+sel.join(', ')+' 📢');document.getElementById('bonga-page')?.remove()});
+},
+'Linked devices':()=>{
+  const d=page('Linked devices',`<div style="text-align:center;padding:36px 30px"><div style="font-size:80px">📱💻</div><h2>Use BONGA<br>on other devices</h2><p style="color:#bbb;line-height:1.6">You can link other devices to this account, including Windows, Mac and Web. <span style="color:#a78bfa">Learn more</span></p></div>
+  <div style="padding:0 22px;color:#888">SERVICES</div><div style="display:flex;gap:16px;padding:18px 22px;font-size:16px"><span>📅</span><span style="flex:1">Connected calendars</span><span>›</span></div>`+btn('Link a device','bp-link')+`<p style="text-align:center;color:#888;margin-top:70px">🔒 Your personal messages are end-to-end encrypted on all your devices.</p>`);
+  d.querySelector('#bp-link').onclick=()=>{
+    const s=page('Scan QR code',`<p style="text-align:center;color:#bbb;padding:10px 30px">Open BONGA Web, desktop app, or other devices.</p><video id="bp-video" autoplay playsinline style="width:86%;margin:20px 7%;border-radius:18px;background:#000;aspect-ratio:1;object-fit:cover"></video>`+btn('OK','bp-ok')+`<p style="text-align:center;color:#a78bfa;margin-top:80px">Link with phone number instead</p>`);
+    navigator.mediaDevices?.getUserMedia({video:{facingMode:'environment'}}).then(stream=>{s.querySelector('#bp-video').srcObject=stream}).catch(()=>alert('Allow camera sir 📷'));
+    s.querySelector('#bp-ok').onclick=()=>s.remove();
+  };
+},
+'Starred':()=>page('Starred',`<div style="text-align:center;padding-top:150px"><div style="width:90px;height:90px;margin:auto;border:3px solid ${P};border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:44px;color:${P}">★</div><p style="color:#bbb;padding:26px 50px;line-height:1.6">Touch and hold any message or channel update to star it, so you can easily find it later.</p></div>`),
+'Read all':()=>{try{state.chats.forEach(c=>c.unread=0);saveState();renderChats()}catch(e){}alert('All chats marked as read ✓✓')},
+'Events':()=>{
+  const d=page('Events',`<div style="display:flex;gap:10px;padding:10px 18px"><span style="background:${P};padding:8px 16px;border-radius:20px">All</span><span style="border:1px solid #555;padding:8px 16px;border-radius:20px">Scheduled calls</span><span style="border:1px solid #555;padding:8px 16px;border-radius:20px">Not responded</span></div>
+  <div style="text-align:center;padding-top:90px"><div style="font-size:80px">📅💜</div><h3>No upcoming events</h3><p style="color:#bbb">Create an event and invite guests on or off BONGA.</p></div>`+btn('Create event','bp-event'));
+  d.querySelector('#bp-event').onclick=()=>namePage('New event','Event name','Invite guests and they will see it here 📅',n=>alert('Event "'+n+'" created 📅'));
+},
+'Settings':()=>{
+  const rows=[['💎','Subscriptions','Explore premium benefits'],['💻','Linked devices','Use BONGA on other devices'],['🔑','Account','Security notifications, change number'],['🔒','Privacy','Blocked accounts, disappearing messages'],['📋','Lists','Manage people and groups'],['💬','Chats','Chat history, backup'],['🎨','Appearance','Chat theme, app icon, app theme'],['📢','Broadcasts','Manage lists and send broadcasts'],['📅','Events','View and manage events'],['🔔','Notifications','Message, group & call tones'],['💾','Storage and data','Network usage, auto-download'],['👨‍👩‍👧','Parental controls','Settings for your family'],['♿','Accessibility','Increase contrast, animation'],['🌍','App language','English (device\'s language)'],['❓','Help and feedback','Help Center, contact us, privacy policy'],['👥','Invite a friend',''],['⬆️','App updates','']];
+  const d=page('Settings',`<div style="text-align:center;padding:16px"><div style="width:96px;height:96px;margin:auto;border-radius:50%;background:${P};display:flex;align-items:center;justify-content:center;font-size:48px">👤</div>
+  <h3 style="margin:12px 0 4px">Akankwasa Asafu</h3><div style="color:#a78bfa"><span id="bp-qr">▦ QR code</span> &nbsp; <span id="bp-edit">✏️ Edit profile</span></div></div>
+  <div style="padding:6px 18px"><input id="bp-set-search" placeholder="Search..." style="width:100%;box-sizing:border-box;background:${CARD};border:none;border-radius:24px;padding:13px 18px;color:#fff"></div>
+  <div id="bp-rows">${rows.map(r=>`<div class="bp-row" data-n="${r[1]}" style="display:flex;gap:18px;align-items:center;padding:15px 22px"><span style="font-size:21px">${r[0]}</span><span><div style="font-size:16px">${r[1]}</div><div style="color:#999;font-size:13px">${r[2]}</div></span></div>`).join('')}</div>`);
+  d.querySelector('#bp-set-search').oninput=e=>d.querySelectorAll('.bp-row').forEach(r=>r.style.display=r.dataset.n.toLowerCase().includes(e.target.value.toLowerCase())?'flex':'none');
+  d.querySelector('#bp-qr').onclick=()=>page('Profile sharing',`<div style="text-align:center;padding:30px"><div style="font-size:150px;line-height:1">▦</div><h3>Akankwasa Asafu</h3><p style="color:#a78bfa">bonga.me/256788855081</p><p style="color:#bbb">Sharing your QR code lets someone add you as a contact.</p><div style="display:flex;justify-content:space-around;margin-top:30px"><span>↗<br>Share</span><span>💬<br>SMS</span><span>📋<br>Copy</span><span>✉️<br>Email</span></div></div>`);
+  d.querySelector('#bp-edit').onclick=()=>page('Profile',`<div style="text-align:center;padding:24px"><div style="width:130px;height:130px;margin:auto;border-radius:50%;background:${P};display:flex;align-items:center;justify-content:center;font-size:64px">👤</div></div>
+  ${[['👤','Name','Akankwasa Asafu'],['ℹ️','About','Hey there! I am using BONGA 👊'],['@','Username','Reserve username'],['📞','Phone','+256 788 855081'],['🔗','Links','Add links']].map(r=>`<div style="display:flex;gap:18px;padding:16px 24px"><span>${r[0]}</span><span><div style="color:#999;font-size:13px">${r[1]}</div><div>${r[2]}</div></span></div>`).join('')}`);
+  d.querySelectorAll('.bp-row').forEach(r=>r.onclick=()=>{
+    const n=r.dataset.n;
+    if(actions[n])return actions[n]();
+    if(n==='Broadcasts')return actions['Broadcast lists']();
+    page(n,`<div style="padding:20px 24px;line-height:2.2;color:#ddd">${n} settings<br><label><input type="checkbox" checked> Enabled</label><br><label><input type="checkbox"> Notifications</label><br><span style="color:#a78bfa">BONGA purple theme 💜</span></div>`);
+  });
+}
+};
+// Three dots menu, exact WhatsApp items
+document.addEventListener('click',e=>{
+  const t=e.target.textContent.trim();
+  if(t==='⋮'&&e.target.getBoundingClientRect().top<220){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    document.getElementById('bonga-menu')?.remove();
+    const m=document.createElement('div');m.id='bonga-menu';
+    m.style.cssText=`position:fixed;top:104px;right:10px;z-index:99998;background:${CARD};color:#fff;border-radius:16px;overflow:hidden;box-shadow:0 10px 34px rgba(0,0,0,.6);font-family:sans-serif;min-width:220px`;
+    m.innerHTML=Object.keys(actions).map(k=>`<div data-k="${k}" style="padding:15px 20px;font-size:16px">${k}${k==='Events'||k==='Settings'?' <span style="color:#a78bfa">●</span>':''}</div>`).join('');
+    document.body.appendChild(m);
+    m.querySelectorAll('div').forEach(item=>item.onclick=()=>{m.remove();actions[item.dataset.k]()});
+    setTimeout(()=>document.addEventListener('click',function h(ev){if(!m.contains(ev.target)){m.remove();document.removeEventListener('click',h)}}),50);
+  }
+},true);
+})();
+</script>
 </body>
 </html>
