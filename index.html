@@ -3589,5 +3589,48 @@ setInterval(async()=>{
 },1200);
 })();
 </script>
+<style>
+img,video{
+  animation:none !important;
+  transition:none !important;
+  transform:none !important;
+}
+#messages-area img,#ai-messages-area img,
+#messages-area video,#ai-messages-area video{
+  width:240px !important;
+  max-width:100% !important;
+  height:auto !important;
+  display:block !important;
+  object-fit:cover !important;
+}
+#messages-area,#ai-messages-area{
+  scroll-behavior:auto !important;
+  overflow-anchor:none !important;
+}
+</style>
+<script>
+(function(){
+// Stop restore codes from re-creating same media
+setInterval(()=>{
+  document.querySelectorAll('img,video').forEach(el=>{
+    el.dataset.saving='1';
+    el.dataset.checked=el.dataset.checked||'';
+    if(el.tagName==='IMG'&&el.naturalWidth&&!el.dataset.sized){
+      el.dataset.sized='1';
+      el.style.aspectRatio=el.naturalWidth+'/'+el.naturalHeight;
+    }
+  });
+  // Hide duplicate bubbles with same image size
+  const seen=new Set();
+  document.querySelectorAll('img[src^="blob:"]').forEach(img=>{
+    if(!img.naturalWidth)return;
+    const sig=img.naturalWidth+'x'+img.naturalHeight;
+    const bubble=img.closest('div');
+    if(seen.has(sig)){if(bubble)bubble.style.display='none'}
+    else seen.add(sig);
+  });
+},2000);
+})();
+</script>
 </body>
 </html>
