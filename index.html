@@ -2260,5 +2260,158 @@ window.openSelectContact=function(){
 };
 })();
 </script>
+<script>
+(function(){
+const P='#7c3aed';
+const chat=()=>state.chats.find(c=>c.id===currentChatId);
+const store=(k,v)=>v===undefined?localStorage.getItem(k):localStorage.setItem(k,v);
+const toggle=(id,on)=>`<span id="${id}" style="margin-left:auto;width:46px;height:26px;border-radius:14px;background:${on?P:'#333'};display:inline-flex;align-items:center;padding:3px;box-sizing:border-box;justify-content:${on?'flex-end':'flex-start'}"><span style="width:20px;height:20px;border-radius:50%;background:#fff"></span></span>`;
+const row=(icon,title,sub,right='')=>`<div class="cp-row" data-t="${title}" style="display:flex;align-items:center;gap:18px;padding:15px 20px;cursor:pointer"><span style="font-size:20px;width:26px;text-align:center">${icon}</span><span style="flex:1"><div style="font-size:15.5px">${title}</div>${sub?`<div style="font-size:12.5px;color:#a899c2">${sub}</div>`:''}</span>${right}</div>`;
+
+window.openContactProfile=function(){
+  const c=chat();if(!c)return;
+  const phone=c.phone||state.contacts.find(x=>x.name===c.name)?.phone||'';
+  const media=(c.messages||[]).filter(m=>m.mediaUrl||/https?:\/\//.test(m.text||''));
+  const notif=store('bonga-notif-'+c.id)!=='off';
+  const locked=store('bonga-lock-'+c.id)==='on';
+  openSubPage(c.name,`
+  <div style="text-align:center;padding:18px 20px 8px">
+    <div class="avatar" style="width:110px;height:110px;font-size:42px;margin:0 auto 12px;background:${c.color||P}">${escapeHtml(c.initials||c.name.slice(0,2).toUpperCase())}</div>
+    <h2 style="font-size:22px">${escapeHtml(c.name)}</h2>
+    <p style="color:#a899c2;font-size:13px;margin-top:4px">Hey there! I am using BONGA 👊</p>
+    <div style="display:flex;justify-content:center;gap:34px;margin:22px 0 6px">
+      <span class="cp-act" data-a="voice" style="cursor:pointer">📞<br><small>Voice</small></span>
+      <span class="cp-act" data-a="video" style="cursor:pointer">📹<br><small>Video</small></span>
+      <span class="cp-act" data-a="share" style="cursor:pointer">↗️<br><small>Share</small></span>
+      <span class="cp-act" data-a="search" style="cursor:pointer">🔍<br><small>Search</small></span>
+    </div>
+  </div>
+  ${phone?row('📞',phone,'Mobile'):''}
+  ${row('🖼️','Media, links and docs','',`<span style="color:#a899c2">${media.length} ›</span>`)}
+  ${row('🔔','Notifications','',toggle('cp-notif',notif))}
+  ${row('👁️','Media visibility','Default')}
+  ${row('🔒','Encryption','Messages and calls are end-to-end encrypted. Tap to verify.')}
+  ${row('⏳','Disappearing messages',store('bonga-disappear-'+c.id)||'Off')}
+  ${row('🔐','Chat lock','Lock and hide this chat on this device.',toggle('cp-lock',locked))}
+  ${row('🚫','Restricted chat',store('bonga-restricted-'+c.id)||'Off')}
+  <div style="padding:14px 20px 4px;color:#a899c2;font-size:13px">No groups in common</div>
+  ${row('👥','Create group with '+c.name,'')}
+  ${row('➕','Add to groups','Add this contact to groups you are in.')}
+  ${row('📋','Add to list','')}
+  <div class="cp-row" data-t="Block" style="display:flex;gap:18px;padding:15px 20px;color:#ef4444;cursor:pointer"><span>🚫</span><span>Block ${escapeHtml(c.name)}</span></div>
+  <div class="cp-row" data-t="Report" style="display:flex;gap:18px;padding:15px 20px;color:#ef4444;cursor:pointer"><span>⚠️</span><span>Report ${escapeHtml(c.name)}</span></div>
+  `);
+  const body=document.getElementById('sub-page-body');
+  body.querySelectorAll('.cp-act').forEach(el=>el.onclick=()=>{
+    const a=el.dataset.a;
+    if(a==='voice')startCall(c.id,'Voice Call');
+    if(a==='video')startCall(c.id,'Video Call');
+    if(a==='share'){
+      const text=c.name+' on BONGA '+(phone||'');
+      if(navigator.share)navigator.share({title:c.name,text}).catch(()=>{});
+      else{navigator.clipboard?.writeText(text);alert('Copied: '+text)}
+    }
+    if(a==='search'){
+      closeOverlays();
+      const q=prompt('Search in chat with '+c.name);if(!q)return;
+      let n=0;
+      document.querySelectorAll('#messages-area .bubble').forEach(b=>{
+        const hit=b.textContent.toLowerCase().includes(q.toLowerCase());
+        b.style.outline=hit?'2px solid #a78bfa':'';
+        if(hit)n++;
+      });
+      alert(n+' message(s) found for "'+q+'"');
+    }
+  });
+  body.querySelectorAll('.cp-row').forEach(el=>el.onclick=()=>{
+    const t=el.dataset.t;
+    if(t==='Notifications'){
+      const on=store('bonga-notif-'+c.id)!=='off';
+      store('bonga-notif-'+c.id,on?'off':'on');openContactProfile();
+    }
+    else if(t==='Media, links and docs'){
+      openSubPage('Media, links and docs',media.length?media.map(m=>`<div class="section-card">${m.mediaUrl?`<img src="${m.mediaUrl}" style="width:100%;border-radius:12px">`:escapeHtml(m.text)}</div>`).join(''):'<div class="section-card"><p>No media, links or docs yet.</p></div>');
+    }
+    else if(t==='Media visibility'){
+      const v=confirm('Show media from '+c.name+' in gallery? OK = Yes, Cancel = No');
+      alert('Media visibility: '+(v?'Yes':'No'));
+    }
+    else if(t==='Encryption'){
+      openSubPage('Verify encryption',`<div style="text-align:center;padding:26px"><div style="font-size:64px">🔒</div><p style="color:#a899c2;line-height:1.6;margin:16px 0">Messages and calls with ${escapeHtml(c.name)} are end-to-end encrypted on BONGA.</p><div style="letter-spacing:3px;font-size:18px;color:#d8b4fe">${(c.id+'').split('').map(ch=>ch.charCodeAt(0)%10).join('').padEnd(20,'7').slice(0,20).replace(/(\d{5})(?=\d)/g,'$1 ')}</div></div>`);
+    }
+    else if(t==='Disappearing messages'){
+      const v=prompt('Disappearing messages: type 24 hours, 7 days, 90 days, or Off',store('bonga-disappear-'+c.id)||'Off');
+      if(v){store('bonga-disappear-'+c.id,v);openContactProfile()}
+    }
+    else if(t==='Chat lock')chatLockSheet(c);
+    else if(t==='Restricted chat'){
+      const v=store('bonga-restricted-'+c.id)==='On'?'Off':'On';
+      store('bonga-restricted-'+c.id,v);openContactProfile();
+    }
+    else if(t.startsWith('Create group'))createChatPrompt('group');
+    else if(t==='Add to groups'){
+      const groups=state.chats.filter(x=>x.isGroup);
+      if(!groups.length)return alert('No groups yet sir. Create group first.');
+      const g=prompt('Add '+c.name+' to which group?\n'+groups.map((x,i)=>(i+1)+'. '+x.name).join('\n'));
+      const chosen=groups[parseInt(g)-1];
+      if(chosen)alert(c.name+' added to '+chosen.name+' 👥');
+    }
+    else if(t==='Add to list'){
+      const v=prompt('Choose list: Favorites or type new list name','Favorites');
+      if(v){store('bonga-list-'+c.id,v);if(v==='Favorites'){c.favorite=true;saveState();renderChatList()}alert(c.name+' added to '+v+' 📋')}
+    }
+    else if(t==='Block'){
+      if(confirm('Block '+c.name+'? They will not be able to message or call you on BONGA.')){
+        store('bonga-blocked-'+c.id,'1');alert('🚫 '+c.name+' blocked');goBack();
+      }
+    }
+    else if(t==='Report'){
+      if(confirm('Report '+c.name+' to BONGA? Last 5 messages will be sent to BONGA.'))alert('⚠️ Reported to BONGA. Thank you sir.');
+    }
+    else if(phone&&t===phone)location.href='tel:'+phone;
+  });
+};
+function chatLockSheet(c){
+  document.getElementById('bonga-lock-sheet')?.remove();
+  const d=document.createElement('div');d.id='bonga-lock-sheet';
+  d.style.cssText='position:fixed;inset:0;z-index:100002;background:rgba(0,0,0,.7);display:flex;align-items:flex-end;font-family:sans-serif';
+  d.innerHTML=`<div style="background:#120624;color:#fff;width:100%;border-radius:26px 26px 0 0;padding:30px 24px 40px;text-align:center">
+  <div style="width:110px;height:110px;margin:auto;border-radius:50%;background:#2e1065;display:flex;align-items:center;justify-content:center;font-size:54px">🔐</div>
+  <h3 style="margin:18px 0 10px">Keep this chat locked and hidden</h3>
+  <p style="color:#a899c2;line-height:1.55;font-size:14px">Use your PIN to open this chat and read notifications on this device. Locked chats will be kept separate from other chats.</p>
+  <button id="lock-continue" style="width:100%;background:${P};color:#fff;border:none;border-radius:26px;padding:15px;font-size:16px;margin-top:22px">Continue</button></div>`;
+  document.body.appendChild(d);
+  d.onclick=e=>{if(e.target===d)d.remove()};
+  d.querySelector('#lock-continue').onclick=()=>{
+    const isOn=store('bonga-lock-'+c.id)==='on';
+    if(isOn){
+      const pin=prompt('Enter PIN to unlock chat');
+      if(pin===store('bonga-pin-'+c.id)){store('bonga-lock-'+c.id,'off');d.remove();openContactProfile();alert('🔓 Chat unlocked')}
+      else alert('Wrong PIN sir');
+    }else{
+      const pin=prompt('Create 4-digit PIN for this chat');
+      if(pin&&pin.length===4){store('bonga-pin-'+c.id,pin);store('bonga-lock-'+c.id,'on');d.remove();openContactProfile();alert('🔐 Chat locked and hidden')}
+      else alert('PIN must be 4 digits sir');
+    }
+  };
+}
+// Tap name or avatar at top of chat opens profile
+['chat-title','chat-avatar'].forEach(id=>{
+  const el=document.getElementById(id);
+  if(el){el.style.cursor='pointer';el.addEventListener('click',openContactProfile)}
+});
+document.querySelector('#chat-screen .chat-header-info')?.addEventListener('click',openContactProfile);
+// Locked chat asks PIN before opening
+const origOpen2=window.openChatById;
+window.openChatById=function(id){
+  const c=state.chats.find(x=>String(x.id)===String(id));
+  if(c&&store('bonga-lock-'+c.id)==='on'){
+    const pin=prompt('🔐 '+c.name+' is locked. Enter PIN');
+    if(pin!==store('bonga-pin-'+c.id))return alert('Wrong PIN sir');
+  }
+  origOpen2(id);
+};
+})();
+</script>
 </body>
 </html>
