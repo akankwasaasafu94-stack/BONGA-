@@ -4022,5 +4022,42 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+// Move Ask ASAFU AI up, out of paperclip zone
+setInterval(()=>{
+  document.querySelectorAll('button').forEach(b=>{
+    if(b.textContent.includes('Ask ASAFU AI')){
+      b.style.setProperty('bottom','285px','important');
+      b.style.setProperty('z-index','99995','important');
+    }
+  });
+},600);
+// Universal working back arrow
+function goHome(){
+  document.getElementById('bonga-settings')?.remove();
+  document.getElementById('bonga-home-menu')?.remove();
+  document.getElementById('bonga-dots-menu')?.remove();
+  if(typeof goBack==='function'){try{goBack();return}catch(e){}}
+  if(typeof closeChat==='function'){try{closeChat();return}catch(e){}}
+  if(typeof showScreen==='function'){try{showScreen('home');return}catch(e){}}
+  // Manual: hide all screens, show home/chats screen
+  const screens=[...document.querySelectorAll('[id$="-screen"],[id$="Screen"]')];
+  screens.forEach(s=>{s.classList.remove('active');s.style.display='none'});
+  const home=screens.find(s=>/home|chats|main|list/i.test(s.id))||screens[0];
+  if(home){home.classList.add('active');home.style.display='block'}
+  const ai=document.getElementById('ai-screen');
+  if(ai){ai.classList.remove('active');ai.style.display='none'}
+}
+document.addEventListener('click',e=>{
+  const t=e.target.textContent.trim();
+  const r=e.target.getBoundingClientRect();
+  if((t==='←'||t==='⬅'||t==='✕'||t==='×')&&r.top<220&&r.left<90||t==='✕'&&r.top<220){
+    e.preventDefault();e.stopPropagation();
+    setTimeout(goHome,50);
+  }
+},true);
+})();
+</script>
 </body>
 </html>
