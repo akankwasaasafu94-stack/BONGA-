@@ -3687,5 +3687,59 @@ setInterval(()=>{
 },3000);
 })();
 </script>
+<style>
+*{-webkit-touch-callout:none !important;-webkit-user-select:none;user-select:none}
+input,textarea{-webkit-user-select:text;user-select:text}
+</style>
+<script>
+(function(){
+document.addEventListener('contextmenu',e=>e.preventDefault(),true);
+let timer=null,pressed=false;
+function chatEl(el){
+  while(el&&el!==document.body){
+    const oc=el.getAttribute&&el.getAttribute('onclick');
+    if(oc&&oc.includes('openChat'))return el;
+    el=el.parentElement;
+  }
+  return null;
+}
+function showDelete(el){
+  const oc=el.getAttribute('onclick');
+  const id=(oc.match(/['"]([^'"]+)['"]/)||[])[1];
+  const chat=state.chats.find(c=>String(c.id)===String(id));
+  if(!chat)return;
+  document.getElementById('bonga-delete-menu')?.remove();
+  const menu=document.createElement('div');
+  menu.id='bonga-delete-menu';
+  menu.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99999;display:flex;align-items:center;justify-content:center';
+  menu.innerHTML=`<div style="background:#1f2c34;color:#fff;width:82%;max-width:340px;border-radius:18px;padding:20px;font-family:sans-serif">
+    <div style="font-size:18px;font-weight:bold;margin-bottom:8px">Delete chat?</div>
+    <div style="color:#aaa;margin-bottom:20px">${chat.name||'This chat'} will be deleted permanently.</div>
+    <button id="bd-cancel" style="float:right;background:none;border:none;color:#00a884;font-size:16px;margin-left:24px">Cancel</button>
+    <button id="bd-delete" style="float:right;background:none;border:none;color:#ff5252;font-size:16px">Delete</button>
+  </div>`;
+  document.body.appendChild(menu);
+  menu.querySelector('#bd-cancel').onclick=()=>menu.remove();
+  menu.querySelector('#bd-delete').onclick=()=>{
+    state.chats=state.chats.filter(c=>String(c.id)!==String(id));
+    saveState();
+    el.remove();
+    if(typeof renderChatList==='function')renderChatList();
+    if(typeof renderChats==='function')renderChats();
+    menu.remove();
+  };
+}
+document.addEventListener('touchstart',e=>{
+  const el=chatEl(e.target);if(!el)return;
+  pressed=false;
+  timer=setTimeout(()=>{pressed=true;showDelete(el)},600);
+},{passive:true});
+document.addEventListener('touchend',()=>clearTimeout(timer));
+document.addEventListener('touchmove',()=>clearTimeout(timer));
+document.addEventListener('click',e=>{
+  if(pressed){e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();pressed=false}
+},true);
+})();
+</script>
 </body>
 </html>
