@@ -2993,5 +2993,37 @@ new MutationObserver(()=>setTimeout(clean,50)).observe(document.body,{childList:
 clean();setInterval(clean,1500);
 })();
 </script>
+<script>
+(function(){
+function isAsafu(){
+let input=document.querySelector('textarea,input');
+let ph=(input&&input.placeholder)||'';
+let header=[...document.querySelectorAll('h1,h2,h3,div,span')].some(e=>e.children.length==0&&e.textContent.trim()=='ASAFU AI');
+return ph.includes('ASAFU')||header;
+}
+function gate(){
+let asafu=isAsafu();
+document.querySelectorAll('.asafu-actions').forEach(bar=>{
+let m=bar.closest('.message,.msg,.bubble,.message-bubble');
+if(!asafu){bar.remove();return;}
+if(!m){bar.remove();return;}
+let txt=m.innerText||'';
+/* your question has ticks, no icons */
+if(txt.includes('✓')){bar.remove();return;}
+/* welcome / cleared message, no icons */
+if(/Chat cleared|How can ASAFU/i.test(txt)){bar.remove();return;}
+/* typing, no icons */
+if(/is typing/i.test(txt)){bar.remove();return;}
+/* keep only one, force to bottom of AI reply */
+let bars=m.querySelectorAll('.asafu-actions');
+if(bars.length>1&&bar!==bars[0]){bar.remove();return;}
+if(m.lastElementChild!==bar)m.appendChild(bar);
+});
+}
+setInterval(gate,400);
+new MutationObserver(()=>setTimeout(gate,50)).observe(document.body,{childList:true,subtree:true});
+gate();
+})();
+</script>
 </body>
 </html>
