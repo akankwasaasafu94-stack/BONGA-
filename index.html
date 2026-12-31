@@ -3632,5 +3632,60 @@ setInterval(()=>{
 },2000);
 })();
 </script>
+<script>
+(function(){
+// Block useless redraws that make images pop
+let lastChatSig='',lastAISig='';
+const prevChatRender=renderChatMessages;
+renderChatMessages=function(chat){
+  const sig=chat.id+chat.messages.length+(chat.messages.at(-1)?.text||'');
+  if(sig===lastChatSig)return;
+  lastChatSig=sig;prevChatRender(chat);
+};
+const prevAIRender=renderAIMessages;
+renderAIMessages=function(chat){
+  const sig=chat.id+chat.messages.length+(chat.messages.at(-1)?.text||'');
+  if(sig===lastAISig)return;
+  lastAISig=sig;prevAIRender(chat);
+};
+// Delete duplicate media from memory by file size
+function openDB(){return new Promise(res=>{
+  const r=indexedDB.open('bongaMedia',1);
+  r.onupgradeneeded=()=>r.result.createObjectStore('media');
+  r.onsuccess=()=>res(r.result);
+})}
+async function idbGet(k){const db=await openDB();return new Promise(res=>{
+  const rq=db.transaction('media').objectStore('media').get(k);
+  rq.onsuccess=()=>res(rq.result);rq.onerror=()=>res(null);
+})}
+(async()=>{
+  for(const chat of state.chats){
+    const seen=new Set(),keep=[];
+    for(const m of chat.messages){
+      if(m.media&&m.media.startsWith('idb:')){
+        const blob=await idbGet(m.mediaId);
+        const sig=m.mediaType+(blob?blob.size:0);
+        if(seen.has(sig))continue;
+        seen.add(sig);
+      }
+      keep.push(m);
+    }
+    chat.messages=keep;
+  }
+  saveState();
+})();
+// Remove duplicate bubbles from screen, not just hide
+setInterval(()=>{
+  const seen=new Set();
+  document.querySelectorAll('img[src^="blob:"],video[src^="blob:"]').forEach(el=>{
+    const w=el.naturalWidth||el.videoWidth,h=el.naturalHeight||el.videoHeight;
+    if(!w)return;
+    const sig=el.tagName+w+'x'+h;
+    if(seen.has(sig)){el.closest('div')?.remove()}
+    else seen.add(sig);
+  });
+},3000);
+})();
+</script>
 </body>
 </html>
