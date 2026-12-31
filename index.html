@@ -2524,5 +2524,146 @@ firebase.auth().onAuthStateChanged(()=>setTimeout(startReportListener,1000));
 setInterval(startReportListener,3000);
 })();
 </script>
+<script>
+(function(){
+const db=firebase.database();
+const digits=p=>String(p||'').replace(/\D/g,'');
+const myUid=()=>firebase.auth().currentUser?.uid;
+const enc=new TextEncoder(),dec=new TextDecoder();
+const b64=buf=>btoa(String.fromCharCode(...new Uint8Array(buf)));
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let myKeys=null;
+const sharedCache={};
+
+async function getMyKeys(){
+  if(myKeys)return myKeys;
+  const saved=localStorage.getItem('bonga-private-key');
+  const savedPub=localStorage.getItem('bonga-public-key');
+  if(saved&&savedPub){
+    myKeys={
+      privateKey:await crypto.subtle.importKey('jwk',JSON.parse(saved),{name:'ECDH',namedCurve:'P-256'},true,['deriveKey']),
+      publicJwk:JSON.parse(savedPub)
+    };
+  }else{
+    const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
+    const privJwk=await crypto.subtle.exportKey('jwk',pair.privateKey);
+    const pubJwk=await crypto.subtle.exportKey('jwk',pair.publicKey);
+    localStorage.setItem('bonga-private-key',JSON.stringify(privJwk));
+    localStorage.setItem('bonga-public-key',JSON.stringify(pubJwk));
+    myKeys={privateKey:pair.privateKey,publicJwk:pubJwk};
+  }
+  return myKeys;
+}
+async function publishPublicKey(){
+  const user=firebase.auth().currentUser;
+  if(!user||!user.phoneNumber)return;
+  const keys=await getMyKeys();
+  const ref=db.ref('userDirectory/'+digits(user.phoneNumber));
+  const snap=await ref.once('value');
+  if(snap.exists()){
+    await ref.update({publicKey:JSON.stringify(keys.publicJwk)});
+  }
+}
+async function sharedKey(otherUid,otherPhone){
+  if(sharedCache[otherUid])return sharedCache[otherUid];
+  let pub=null;
+  if(otherPhone){
+    const snap=await db.ref('userDirectory/'+digits(otherPhone)).once('value');
+    if(snap.exists())pub=snap.val().publicKey;
+  }
+  if(!pub)return null;
+  const keys=await getMyKeys();
+  const otherPub=await crypto.subtle.importKey('jwk',JSON.parse(pub),{name:'ECDH',namedCurve:'P-256'},true,[]);
+  const key=await crypto.subtle.deriveKey(
+    {name:'ECDH',public:otherPub},keys.privateKey,
+    {name:'AES-GCM',length:256},false,['encrypt','decrypt']
+  );
+  sharedCache[otherUid]=key;
+  return key;
+}
+async function encryptText(otherUid,otherPhone,text){
+  const key=await sharedKey(otherUid,otherPhone);
+  if(!key)return null;
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(text));
+  return {text:b64(cipher),iv:b64(iv),encrypted:true};
+}
+async function decryptText(otherUid,otherPhone,m){
+  if(!m.encrypted)return m.text;
+  const key=await sharedKey(otherUid,otherPhone);
+  if(!key)return '🔒 Encrypted message';
+  try{
+    const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(m.iv)},key,unb64(m.text));
+    return dec.decode(plain);
+  }catch(e){return '🔒 Encrypted message'}
+}
+firebase.auth().onAuthStateChanged(user=>{if(user)setTimeout(publishPublicKey,800)});
+
+// Send encrypted
+window.sendChatMessage=async function(){
+  const chat=state.chats.find(c=>c.id===currentChatId);
+  const input=document.getElementById('msg-input');
+  const text=input.value.trim();if(!text||!chat)return;
+  if(!chat.cid){
+    chat.messages.push({sender:'out',text,time:nowTime()+' ✓✓'});
+    input.value='';onDraftChange('msg-input','msg-send-btn');
+    saveState();renderMessages('messages-area',chat);renderChatList();return;
+  }
+  input.value='';onDraftChange('msg-input','msg-send-btn');
+  const phone=chat.phone||state.contacts.find(x=>x.name===chat.name)?.phone||chat.otherPhone;
+  const locked=await encryptText(chat.otherUid,phone,text);
+  try{
+    await db.ref('conversations/'+chat.cid+'/messages').push({
+      senderId:myUid(),
+      text:locked?locked.text:text,
+      iv:locked?locked.iv:'',
+      encrypted:!!locked,
+      timestamp:firebase.database.ServerValue.TIMESTAMP
+    });
+  }catch(e){alert('Message failed: '+e.message)}
+};
+
+// Open chat with decrypting listener, bypass old plain listener
+let listening=null;
+window.openChatById=function(id){
+  const chat=state.chats.find(c=>String(c.id)===String(id));
+  if(!chat)return;
+  if(localStorage.getItem('bonga-lock-'+chat.id)==='on'){
+    const pin=prompt('🔐 '+chat.name+' is locked. Enter PIN');
+    if(pin!==localStorage.getItem('bonga-pin-'+chat.id))return alert('Wrong PIN sir');
+  }
+  chat.unread=0;saveState();renderChatList();
+  if(chat.isAI)return openAIChat();
+  currentChatId=chat.id;
+  document.getElementById('chat-title').textContent=chat.name;
+  const avatar=document.getElementById('chat-avatar');
+  avatar.textContent=chat.initials||chat.name.slice(0,2).toUpperCase();
+  avatar.style.background=chat.color||'#6b21e8';
+  renderMessages('messages-area',chat);
+  goToScreen('chat-screen');
+  history.pushState({bonga:1},'');
+  if(!chat.cid||!myUid())return;
+  if(listening)db.ref('conversations/'+listening+'/messages').off();
+  listening=chat.cid;
+  chat.messages=[];renderMessages('messages-area',chat);
+  const phone=chat.phone||state.contacts.find(x=>x.name===chat.name)?.phone||chat.otherPhone;
+  db.ref('conversations/'+chat.cid+'/messages').orderByChild('timestamp').on('child_added',async snap=>{
+    const m=snap.val();
+    if(chat.messages.some(x=>x.key===snap.key))return;
+    const plain=await decryptText(chat.otherUid,phone,m);
+    chat.messages.push({
+      key:snap.key,
+      sender:m.senderId===myUid()?'out':'in',
+      text:plain,
+      time:new Date(m.timestamp||Date.now()).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})+(m.senderId===myUid()?' ✓✓':'')
+    });
+    chat.messages.sort((a,b)=>0);
+    saveState();
+    if(currentChatId===chat.id)renderMessages('messages-area',chat);
+    renderChatList();
+  });
+};
+})();
+</script>
 </body>
 </html>
