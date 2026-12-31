@@ -3878,5 +3878,36 @@ bar.querySelector('#bd-del-media').onclick=async()=>{
 };
 })();
 </script>
+<script>
+(function(){
+// NUCLEAR: remove all old media messages from every chat
+let cleaned=false;
+setInterval(()=>{
+  if(cleaned)return;
+  try{
+    state.chats.forEach(c=>{
+      c.messages=c.messages.filter(m=>!(m.media&&String(m.media).startsWith('idb:')));
+    });
+    saveState();cleaned=true;
+    document.querySelectorAll('img[src^="blob:"],video[src^="blob:"]').forEach(el=>{
+      el.dataset.saving='1';
+      const b=el.closest('div');
+      if(b)b.style.setProperty('display','none','important');
+    });
+  }catch(e){}
+},500);
+// Voice listener ONLY inside chat, never on + button
+window.addEventListener('click',e=>{
+  const inChat=[...document.querySelectorAll('input,textarea')].some(i=>{
+    const r=i.getBoundingClientRect();
+    return i.type!=='file'&&r.width>100&&r.bottom>innerHeight-220&&/message/i.test(i.placeholder||'');
+  });
+  if(!inChat){
+    e.stopImmediatePropagation; // do nothing, let + work normally
+    return;
+  }
+},true);
+})();
+</script>
 </body>
 </html>
