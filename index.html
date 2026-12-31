@@ -2413,5 +2413,74 @@ window.openChatById=function(id){
 };
 })();
 </script>
+<script>
+(function(){
+const db=firebase.database();
+const ADMIN_PHONES=['256788855081','256753030708'];
+const digits=p=>String(p||'').replace(/\D/g,'');
+const isAdmin=()=>ADMIN_PHONES.includes(digits(state.user?.phone))||ADMIN_PHONES.includes(digits(firebase.auth().currentUser?.phoneNumber));
+
+// Intercept Report tap, send real report to Firebase
+document.addEventListener('click',async e=>{
+  const row=e.target.closest('.cp-row');
+  if(!row||row.dataset.t!=='Report')return;
+  e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+  const c=state.chats.find(x=>x.id===currentChatId);if(!c)return;
+  if(!confirm('Report '+c.name+' to BONGA? Last 5 messages will be sent to BONGA.'))return;
+  const me=firebase.auth().currentUser;
+  const report={
+    reporterId:me?me.uid:'guest',
+    reporterName:state.user?.name||'Guest',
+    reporterPhone:state.user?.phone||me?.phoneNumber||'',
+    reportedId:c.otherUid||c.id,
+    reportedName:c.name,
+    reportedPhone:c.phone||state.contacts.find(x=>x.name===c.name)?.phone||'',
+    lastMessages:(c.messages||[]).slice(-5).map(m=>({sender:m.sender,text:m.text||'[media]',time:m.time||''})),
+    timestamp:firebase.database.ServerValue.TIMESTAMP,
+    status:'new'
+  };
+  try{
+    await db.ref('reports').push(report);
+    alert('⚠️ Reported to BONGA. Thank you sir.');
+  }catch(err){
+    alert('Report failed: '+err.message);
+  }
+},true);
+
+// Admin only: Reports page inside Settings
+window.openAdminReports=function(){
+  openSubPage('⚠️ BONGA Reports','<div class="section-card"><p>Loading reports...</p></div>');
+  db.ref('reports').orderByChild('timestamp').once('value').then(snap=>{
+    const list=[];
+    snap.forEach(s=>list.unshift({id:s.key,...s.val()}));
+    document.getElementById('sub-page-body').innerHTML=list.length?list.map(r=>`
+      <div class="section-card">
+        <h3>⚠️ ${escapeHtml(r.reportedName||'Unknown')}</h3>
+        <p><b>Reported by:</b> ${escapeHtml(r.reporterName||'')} ${escapeHtml(r.reporterPhone||'')}<br>
+        <b>Reported:</b> ${escapeHtml(r.reportedName||'')} ${escapeHtml(r.reportedPhone||'')}<br>
+        <b>When:</b> ${r.timestamp?new Date(r.timestamp).toLocaleString():'Now'}<br>
+        <b>Status:</b> ${escapeHtml(r.status||'new')}</p>
+        <p style="margin-top:8px">${(r.lastMessages||[]).map(m=>escapeHtml((m.sender==='out'?'Reporter':'Reported')+': '+(m.text||''))).join('<br>')}</p>
+        <button class="btn-primary" style="margin-top:10px;padding:9px" onclick="firebase.database().ref('reports/${r.id}/status').set('reviewed').then(()=>openAdminReports())">Mark reviewed ✓</button>
+      </div>`).join('')
+    :'<div class="section-card"><p>No reports yet 🎉</p></div>';
+  }).catch(err=>{
+    document.getElementById('sub-page-body').innerHTML='<div class="section-card"><p>'+escapeHtml(err.message)+'</p></div>';
+  });
+};
+setInterval(()=>{
+  if(!isAdmin())return;
+  const title=document.getElementById('sub-page-title');
+  const body=document.getElementById('sub-page-body');
+  if(title&&title.textContent==='Settings'&&body&&!document.getElementById('admin-reports-row')){
+    const row=document.createElement('div');
+    row.id='admin-reports-row';row.className='menu-row';
+    row.innerHTML='<span>⚠️</span><div><div style="font-size:15.5px;">BONGA Reports (Admin)</div><div style="font-size:12.5px;color:#a899c2;">See who reported who</div></div>';
+    row.onclick=openAdminReports;
+    body.appendChild(row);
+  }
+},700);
+})();
+</script>
 </body>
 </html>
