@@ -4203,5 +4203,70 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+// My own back button, above everything
+const backBtn=document.createElement('button');
+backBtn.textContent='←';
+backBtn.style.cssText='position:fixed;top:58px;left:10px;width:46px;height:46px;border-radius:50%;border:none;background:#7c3aed;color:#fff;font-size:24px;z-index:100000;display:none;box-shadow:0 4px 16px rgba(0,0,0,.5)';
+document.body.appendChild(backBtn);
+
+function isHome(){
+  return [...document.querySelectorAll('*')].some(el=>
+    el.children.length===0&&el.textContent.trim()==='Favorites'&&
+    el.getBoundingClientRect().top>0&&el.getBoundingClientRect().top<300)
+    &&!document.getElementById('bonga-page')
+    &&!document.getElementById('bonga-settings');
+}
+function goBack(){
+  // 1. Close overlay pages first (Settings, New group, etc.)
+  const page=document.getElementById('bonga-page')||document.getElementById('bonga-settings');
+  if(page){page.remove();return}
+  document.getElementById('bonga-menu')?.remove();
+  document.getElementById('bonga-home-menu')?.remove();
+  document.getElementById('bonga-dots-menu')?.remove();
+  // 2. Close ASAFU AI screen
+  const ai=document.getElementById('ai-screen');
+  if(ai&&(ai.classList.contains('active')||ai.style.display==='block'||ai.getBoundingClientRect().width>0&&ai.getBoundingClientRect().top>=0&&getComputedStyle(ai).display!=='none')){
+    ai.classList.remove('active');ai.style.display='none';
+  }
+  // 3. Hide every screen, show home screen
+  const screens=[...document.querySelectorAll('[id$="-screen"],[id$="Screen"],.screen')];
+  let home=null;
+  screens.forEach(s=>{
+    if(/home|chats|main|list/i.test(s.id))home=s;
+    s.classList.remove('active');
+    s.style.display='none';
+  });
+  if(home){home.classList.add('active');home.style.display='block'}
+  // 4. Try app's own functions too
+  try{if(typeof closeChat==='function')closeChat()}catch(e){}
+  try{if(typeof showScreen==='function')showScreen('home')}catch(e){}
+  try{if(typeof renderChats==='function')renderChats()}catch(e){}
+  window.scrollTo(0,0);
+}
+backBtn.onclick=e=>{e.preventDefault();e.stopPropagation();goBack()};
+// Also make app's own ← arrows work
+document.addEventListener('click',e=>{
+  const t=e.target.textContent.trim();
+  const r=e.target.getBoundingClientRect();
+  if((t==='←'||t==='⬅')&&r.top<180&&r.left<90&&!isHome()){
+    e.preventDefault();e.stopPropagation();e.stopImmediatePropagation();
+    goBack();
+  }
+},true);
+// Phone back button also goes back, not exit
+history.pushState({bonga:1},'');
+window.addEventListener('popstate',()=>{
+  if(!isHome()){goBack();history.pushState({bonga:1},'')}
+});
+// Show my ← everywhere except home and Welcome
+setInterval(()=>{
+  const welcome=[...document.querySelectorAll('*')].some(el=>
+    el.children.length===0&&/Welcome to BONGA/.test(el.textContent)&&el.getBoundingClientRect().top>0);
+  backBtn.style.display=(!isHome()&&!welcome)?'block':'none';
+},400);
+})();
+</script>
 </body>
 </html>
