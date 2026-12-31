@@ -3741,5 +3741,69 @@ document.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+// Stop popping: hide copies but keep them in page so restore won't re-add
+setInterval(()=>{
+  const seen=new Set();
+  document.querySelectorAll('img[src^="blob:"],video[src^="blob:"]').forEach(el=>{
+    const w=el.naturalWidth||el.videoWidth,h=el.naturalHeight||el.videoHeight;
+    if(!w)return;
+    const sig=el.tagName+w+'x'+h;
+    const bubble=el.closest('div');
+    if(seen.has(sig)){if(bubble&&bubble.style.display!=='none')bubble.style.display='none'}
+    else seen.add(sig);
+  });
+},1000);
+
+// Find currently open chat by header name
+function currentChat(){
+  const names=state.chats.map(c=>c.name);
+  const header=[...document.querySelectorAll('*')].find(el=>{
+    if(el.children.length)return false;
+    const r=el.getBoundingClientRect();
+    return names.includes(el.textContent.trim())&&r.top>0&&r.top<180&&r.left>40;
+  });
+  return header?state.chats.find(c=>c.name===header.textContent.trim()):null;
+}
+// Three dots button
+const dots=document.createElement('button');
+dots.textContent='⋮';
+dots.style.cssText='position:fixed;top:62px;right:10px;z-index:99998;background:none;border:none;color:#fff;font-size:28px;width:44px;height:44px;display:none';
+document.body.appendChild(dots);
+setInterval(()=>{
+  const input=[...document.querySelectorAll('input,textarea')].find(i=>{
+    const r=i.getBoundingClientRect();
+    return i.type!=='file'&&r.width>100&&r.bottom>innerHeight-220;
+  });
+  dots.style.display=(input&&currentChat())?'block':'none';
+},800);
+dots.onclick=()=>{
+  const chat=currentChat();if(!chat)return;
+  document.getElementById('bonga-dots-menu')?.remove();
+  const menu=document.createElement('div');
+  menu.id='bonga-dots-menu';
+  menu.style.cssText='position:fixed;top:110px;right:12px;z-index:99999;background:#233138;color:#fff;border-radius:14px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.5);font-family:sans-serif;min-width:200px';
+  menu.innerHTML=`
+    <div id="bd-clear" style="padding:16px 20px;font-size:16px">🧹 Clear chat</div>
+    <div id="bd-del" style="padding:16px 20px;font-size:16px;color:#ff5252">🗑️ Delete chat</div>`;
+  document.body.appendChild(menu);
+  menu.querySelector('#bd-clear').onclick=()=>{
+    if(!confirm('Clear all messages in '+chat.name+'?'))return;
+    chat.messages=[];saveState();menu.remove();
+    document.querySelectorAll('#messages-area,#ai-messages-area').forEach(a=>a.innerHTML='');
+    location.reload();
+  };
+  menu.querySelector('#bd-del').onclick=()=>{
+    if(!confirm('Delete '+chat.name+' permanently?'))return;
+    state.chats=state.chats.filter(c=>c.id!==chat.id);
+    saveState();menu.remove();location.reload();
+  };
+  setTimeout(()=>document.addEventListener('click',function h(e){
+    if(!menu.contains(e.target)){menu.remove();document.removeEventListener('click',h)}
+  }),100);
+};
+})();
+</script>
 </body>
 </html>
