@@ -6,6 +6,12 @@
   <title>Bonga</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/intl-tel-input@24/build/css/intlTelInput.css" />
   <style>
+.message,.msg,.bubble,.message-bubble{text-align:left!important;height:auto!important;max-height:none!important;overflow:visible!important;white-space:pre-wrap!important;word-break:break-word!important;align-self:flex-start}
+.message.sent,.msg.sent,.bubble.sent,.message.outgoing,.msg.outgoing{align-self:flex-end!important;background:#7c1dff!important}
+.typing-dots{display:inline-flex;gap:5px;padding:10px 14px;background:#2a1245;border-radius:18px;margin:4px 8px}
+.typing-dots span{width:8px;height:8px;border-radius:50%;background:#fff;animation:blink 1.2s infinite}
+.typing-dots span:nth-child(2){animation-delay:.2s}.typing-dots span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-4px)}}
 .message,.msg,.bubble,.message-bubble{max-width:75%!important;width:fit-content!important;padding:6px 8px 5px 9px!important;margin:2px 8px!important;border-radius:8px!important;font-size:15px!important;line-height:1.35!important;min-height:0!important}
 .message .time,.msg .time,.bubble .time,.message-time{font-size:11px!important;float:right!important;margin:8px 0 0 10px!important;opacity:.75}
 .message audio,.msg audio,.bubble audio{width:220px!important;max-width:62vw!important;height:36px!important;display:block!important;margin-top:4px!important}
