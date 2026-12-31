@@ -3909,5 +3909,53 @@ window.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<script>
+(function(){
+const bar=document.createElement('div');
+bar.style.cssText='position:fixed;top:54px;left:0;right:0;height:56px;z-index:99990;background:#0a0a14;color:#fff;display:none;align-items:center;justify-content:space-between;padding:0 16px;font-family:sans-serif';
+bar.innerHTML=`<div style="font-size:26px;font-weight:bold">BONGA</div>
+<div style="display:flex;gap:26px;font-size:24px;align-items:center">
+<span id="bonga-cam">📷</span><span id="bonga-dots">⋮</span></div>`;
+document.body.appendChild(bar);
+
+const ask=document.createElement('button');
+ask.innerHTML='✦ Ask ASAFU AI';
+ask.style.cssText='position:fixed;right:16px;bottom:190px;z-index:99990;background:#233138;color:#fff;border:none;border-radius:24px;padding:12px 18px;font-size:15px;display:none;box-shadow:0 4px 16px rgba(0,0,0,.5)';
+document.body.appendChild(ask);
+ask.onclick=()=>{
+  const el=[...document.querySelectorAll('*')].find(e=>e.children.length===0&&/ASAFU AI/.test(e.textContent));
+  if(el)el.click();
+  else alert('Open ASAFU AI from chats sir');
+};
+bar.querySelector('#bonga-cam').onclick=()=>{
+  const input=document.createElement('input');
+  input.type='file';input.accept='image/*,video/*';input.capture='environment';
+  input.onchange=()=>alert('📷 Captured! Open a chat and send it sir');
+  input.click();
+};
+bar.querySelector('#bonga-dots').onclick=()=>{
+  document.getElementById('bonga-home-menu')?.remove();
+  const menu=document.createElement('div');
+  menu.id='bonga-home-menu';
+  menu.style.cssText='position:fixed;top:112px;right:12px;z-index:99999;background:#233138;color:#fff;border-radius:14px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.5);font-family:sans-serif;min-width:210px';
+  menu.innerHTML=['New group','New community','New broadcast','Linked devices','Starred messages','Settings']
+    .map(x=>`<div style="padding:15px 20px;font-size:16px">${x}</div>`).join('');
+  document.body.appendChild(menu);
+  menu.onclick=e=>{
+    const t=e.target.textContent.trim();
+    menu.remove();
+    const target=[...document.querySelectorAll('*')].find(el=>el.children.length===0&&el.textContent.trim()===t);
+    if(target)target.click();else alert(t+' coming soon sir 🚧');
+  };
+};
+setInterval(()=>{
+  const search=[...document.querySelectorAll('input')].find(i=>/search chats|ask asafu/i.test(i.placeholder||''));
+  const home=search&&search.getBoundingClientRect().top>0&&search.getBoundingClientRect().top<300;
+  bar.style.display=home?'flex':'none';
+  ask.style.display=home?'block':'none';
+  if(search)search.placeholder='Ask ASAFU AI or Search';
+},700);
+})();
+</script>
 </body>
 </html>
