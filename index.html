@@ -2665,5 +2665,143 @@ window.openChatById=function(id){
 };
 })();
 </script>
+<script>
+(function(){
+const db=firebase.database();
+const myUid=()=>
+  firebase.auth().currentUser?.uid;
+const cur=()=>
+  state.chats.find(c=>c.id===currentChatId);
+firebase.auth().onAuthStateChanged(u=>{
+  if(!u)return;
+  const ref=db.ref('status/'+u.uid);
+  ref.onDisconnect().set({
+    state:'offline',
+    lastChanged:
+      firebase.database.ServerValue.TIMESTAMP
+  });
+  ref.set({
+    state:'online',
+    lastChanged:
+      firebase.database.ServerValue.TIMESTAMP
+  });
+});
+let timer=null;
+document.getElementById('msg-input')
+.addEventListener('input',()=>{
+  const chat=cur();
+  if(!chat?.cid||!myUid())return;
+  const ref=db.ref(
+    'conversations/'+chat.cid+
+    '/typing/'+myUid());
+  ref.set({isTyping:true,updatedAt:Date.now()});
+  clearTimeout(timer);
+  timer=setTimeout(()=>{
+    ref.set({isTyping:false,updatedAt:Date.now()});
+  },2500);
+});
+let watched=null;
+setInterval(()=>{
+  const chat=cur();
+  const el=document.getElementById('chat-status');
+  if(!chat?.cid||!chat.otherUid)return;
+  if(!document.getElementById('chat-screen')
+      .classList.contains('active'))return;
+  if(watched===chat.cid)return;
+  watched=chat.cid;
+  db.ref('conversations/'+chat.cid+
+    '/typing/'+chat.otherUid)
+  .on('value',s=>{
+    const v=s.val();
+    if(v?.isTyping&&Date.now()-v.updatedAt<4000){
+      el.textContent='typing...';
+    }
+  });
+  db.ref('status/'+chat.otherUid)
+  .on('value',s=>{
+    if(el.textContent==='typing...')return;
+    const st=s.val();
+    el.textContent=
+      st?.state==='online'?'online':
+      st?.lastChanged?
+      'last seen '+new Date(st.lastChanged)
+        .toLocaleTimeString([],
+        {hour:'2-digit',minute:'2-digit'}):'';
+  });
+},800);
+})();
+</script>
+<script>
+(function(){
+const db=firebase.database();
+const myUid=()=>
+  firebase.auth().currentUser?.uid;
+const origRender=window.renderMessages;
+window.renderMessages=function(areaId,chat){
+  origRender(areaId,chat);
+  if(areaId!=='messages-area'||!chat)return;
+  const bubbles=document.querySelectorAll(
+    '#messages-area .bubble');
+  (chat.messages||[]).forEach((m,i)=>{
+    if(m.sender!=='out'||!bubbles[i])return;
+    const el=bubbles[i]
+      .querySelector('.bubble-time');
+    if(!el)return;
+    const base=(m.time||'')
+      .replace(/✓+/g,'').trim();
+    if(m.read){
+      el.innerHTML=base+
+      ' <span style="color:#53bdeb;'+
+      'font-weight:bold">✓✓</span>';
+    }else if(m.delivered){
+      el.innerHTML=base+' ✓✓';
+    }else{
+      el.innerHTML=base+' ✓';
+    }
+  });
+};
+let watched=null;
+setInterval(()=>{
+  const chat=state.chats
+    .find(c=>c.id===currentChatId);
+  if(!chat?.cid||!myUid())return;
+  if(watched!==chat.cid){
+    watched=chat.cid;
+    const ref=db.ref('conversations/'+
+      chat.cid+'/receipts');
+    const handle=snap=>{
+      const r=snap.val()?.[chat.otherUid];
+      if(!r)return;
+      const msg=(chat.messages||[])
+        .find(m=>m.key===snap.key);
+      if(!msg)return;
+      if(r.status==='delivered')
+        msg.delivered=true;
+      if(r.status==='read'){
+        msg.delivered=true;msg.read=true;
+      }
+      saveState();
+      renderMessages('messages-area',chat);
+    };
+    ref.on('child_added',handle);
+    ref.on('child_changed',handle);
+  }
+  (chat.messages||[]).forEach(m=>{
+    if(m.sender!=='in'||!m.key)return;
+    if(m.receiptSent)return;
+    m.receiptSent=true;
+    const open=
+      document.getElementById('chat-screen')
+      .classList.contains('active');
+    db.ref('conversations/'+chat.cid+
+      '/receipts/'+m.key+'/'+myUid())
+    .set({
+      status:open?'read':'delivered',
+      timestamp:Date.now()
+    }).catch(()=>{});
+  });
+},1000);
+})();
+</script>
 </body>
 </html>
