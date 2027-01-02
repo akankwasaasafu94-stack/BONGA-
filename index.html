@@ -3127,5 +3127,22 @@ window.renderMessages=function(areaId,chat){
 };
 })();
 </script>
+  <script>
+/* KILL OLD UNWORKING CODE */
+(function(){
+let st=document.createElement('style');
+st.textContent=`
+.asafu-final,.asafu-actions{display:none!important}
+#asafuVoice{display:none!important}
+`;
+document.head.appendChild(st);
+function kill(){
+  document.querySelectorAll('.asafu-final,.asafu-actions').forEach(e=>e.remove());
+}
+setInterval(kill,300);
+new MutationObserver(kill).observe(document.body,{childList:true,subtree:true});
+kill();
+})();
+</script>
 </body>
 </html>
