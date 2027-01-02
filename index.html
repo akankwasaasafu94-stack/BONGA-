@@ -1131,6 +1131,337 @@
   }
 })();
 </script>
+<script>
+(function () {
+  const PURPLE = '#6b21e8';
+  const BG_DARK = '#0b0314';
+  const SURFACE = '#190a2c';
+  const CHIP_BG = '#24103d';
+
+  /* 1. Scoped Dark-Purple Home & FAB Styling (won't hijack chat bubbles) */
+  const style = document.createElement('style');
+  style.id = 'bonga-purple-home-style';
+  style.textContent = `
+    :root {
+      --bonga-purple: ${PURPLE};
+      --bonga-bg: ${BG_DARK};
+      --bonga-surface: ${SURFACE};
+    }
+    body, #home-screen, #chats-screen {
+      background: var(--bonga-bg) !important;
+      color: #f5f0ff !important;
+    }
+    #search-input, .search-box, .search-bar {
+      background: var(--bonga-surface) !important;
+      border: 1px solid rgba(168, 85, 247, 0.25) !important;
+      color: #f5f0ff !important;
+      border-radius: 999px !important;
+    }
+    .filter-chip.active, .chip.active, [data-filter].active {
+      background: var(--bonga-purple) !important;
+      color: #fff !important;
+    }
+    .filter-chip, .chip, [data-filter] {
+      background: ${CHIP_BG} !important;
+      color: #d8c7f5 !important;
+    }
+    .bottom-nav, nav.bottom-nav {
+      background: #120522 !important;
+      border-top: 1px solid rgba(168, 85, 247, 0.18) !important;
+    }
+    .bottom-nav .active, .bottom-nav .active span, .bottom-nav .active i {
+      color: #a855f7 !important;
+    }
+    /* Floating AI (✦) and New Chat (+) buttons */
+    #bonga-fab-stack {
+      position: fixed;
+      right: 18px;
+      bottom: 84px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 950;
+    }
+    .bonga-fab-btn {
+      width: 54px;
+      height: 54px;
+      border-radius: 18px;
+      border: none;
+      display: grid;
+      place-items: center;
+      font-size: 22px;
+      color: #fff;
+      cursor: pointer;
+    }
+    #bonga-ai-fab {
+      background: #1d0d33;
+      border: 1px solid rgba(192, 132, 252, 0.45);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+    #bonga-new-fab {
+      background: linear-gradient(135deg, #7c3aed, #5b21b6);
+      box-shadow: 0 0 24px rgba(124, 58, 237, 0.65);
+    }
+    /* Meta-AI-style suggestions & actions inside ASAFU AI */
+    .asafu-suggestions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+    }
+    .asafu-chip {
+      background: ${CHIP_BG};
+      color: #ede9fe;
+      border: 1px solid rgba(167, 139, 250, 0.35);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 12.5px;
+      cursor: pointer;
+    }
+    .ai-actions {
+      display: flex;
+      gap: 18px;
+      padding: 8px 2px 2px;
+      font-size: 16px;
+      opacity: 0.9;
+    }
+    .ai-actions span { cursor: pointer; }
+    .bubble.outgoing { background: var(--bonga-purple) !important; color: #fff !important; }
+    .bubble.ai-msg {
+      background: transparent !important;
+      box-shadow: none !important;
+      max-width: 95% !important;
+      padding-left: 2px !important;
+    }
+    .typing-dots { display: inline-flex; gap: 5px; padding: 4px 2px; }
+    .typing-dots span {
+      width: 7px; height: 7px; border-radius: 50%; background: #c084fc;
+      animation: bongaBlink 1.2s infinite;
+    }
+    .typing-dots span:nth-child(2) { animation-delay: .2s; }
+    .typing-dots span:nth-child(3) { animation-delay: .4s; }
+    @keyframes bongaBlink {
+      0%,80%,100% { opacity: .25; transform: translateY(0); }
+      40% { opacity: 1; transform: translateY(-3px); }
+    }
+  `;
+  document.getElementById('bonga-purple-home-style')?.remove();
+  document.head.appendChild(style);
+
+  /* Remove stray duplicate floating buttons if an older patch added them */
+  document.querySelectorAll('[data-legacy-fab], .floating-ai-btn').forEach(el => el.remove());
+
+  /* 2. Toast helper */
+  window.toast = function (msg) {
+    const el = document.createElement('div');
+    el.textContent = msg;
+    el.style.cssText = 'position:fixed;bottom:152px;left:50%;transform:translateX(-50%);background:#24103d;color:#fff;border:1px solid rgba(168,85,247,.45);padding:9px 16px;border-radius:999px;font-size:13px;z-index:99999;white-space:nowrap';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  };
+
+  /* 3. Ensure ASAFU AI exists & stays pinned near the top */
+  function ensureAsafuChat() {
+    if (typeof state === 'undefined' || !Array.isArray(state.chats)) return null;
+    let aiChat = state.chats.find(c => c.isAI || /asafu\s*ai/i.test(c.name || ''));
+    if (!aiChat) {
+      aiChat = {
+        id: 'asafu-ai',
+        name: 'ASAFU AI',
+        isAI: true,
+        pinned: true,
+        lastTime: '',
+        messages: [
+          {
+            sender: 'in',
+            text: 'Hi! I’m ASAFU AI. Ask me anything, try /imagine <prompt>, or summarize a chat.',
+            time: (typeof nowTime === 'function' ? nowTime() : '')
+          }
+        ]
+      };
+      state.chats.unshift(aiChat);
+    } else {
+      aiChat.isAI = true;
+      aiChat.pinned = true;
+    }
+    return aiChat;
+  }
+
+  /* 4. Meta-AI-style actions (Copy, Forward, Speak, Feedback) */
+  window.aiCopy = function (idx) {
+    const chat = typeof getAIChat === 'function' ? getAIChat() : ensureAsafuChat();
+    const m = chat?.messages?.[idx];
+    if (!m) return;
+    navigator.clipboard?.writeText(m.text || '');
+    toast('Copied ASAFU AI reply');
+  };
+
+  window.aiSpeak = function (idx) {
+    const chat = typeof getAIChat === 'function' ? getAIChat() : ensureAsafuChat();
+    const m = chat?.messages?.[idx];
+    if (!m || !('speechSynthesis' in window)) return toast('Voice playback unavailable');
+    window.speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(m.text || '');
+    window.speechSynthesis.speak(u);
+    toast('Speaking reply…');
+  };
+
+  window.aiForward = function (idx) {
+    const chat = typeof getAIChat === 'function' ? getAIChat() : ensureAsafuChat();
+    const m = chat?.messages?.[idx];
+    if (!m || typeof state === 'undefined') return;
+    const targets = state.chats.filter(c => !c.isAI);
+    const pick = prompt('Forward to:\n' + targets.map((c, i) => `${i + 1}. ${c.name}`).join('\n'));
+    const target = targets[Number(pick) - 1];
+    if (!target) return;
+    const t = typeof nowTime === 'function' ? nowTime() : '';
+    target.messages = target.messages || [];
+    target.messages.push({ sender: 'out', text: m.text, time: t + ' ✓✓' });
+    target.lastTime = t;
+    if (typeof saveState === 'function') saveState();
+    if (typeof renderChatList === 'function') renderChatList();
+    toast('Forwarded to ' + target.name);
+  };
+
+  window.aiFeedback = function (idx, rating) {
+    const chat = typeof getAIChat === 'function' ? getAIChat() : ensureAsafuChat();
+    const m = chat?.messages?.[idx];
+    if (!m) return;
+    m.feedback = rating;
+    m.done = true;
+    if (typeof saveState === 'function') saveState();
+    if (typeof renderMessages === 'function') renderMessages('ai-messages-area', chat);
+    toast(rating === 'up' ? 'Glad that helped' : 'Feedback saved');
+  };
+
+  /* 5. Ask ASAFU AI directly (supports /imagine, /summarize, /translate + AI Logic/fallback) */
+  window.askAsafuAI = async function (rawPrompt) {
+    const promptText = String(rawPrompt || '').trim();
+    if (!promptText) return;
+    if (typeof openAIChat === 'function') openAIChat();
+
+    const aiChat = ensureAsafuChat();
+    if (!aiChat) return;
+    const t = typeof nowTime === 'function' ? nowTime() : '';
+    aiChat.messages.push({ sender: 'out', text: promptText, time: t });
+    aiChat.lastTime = t;
+
+    const typingMsg = { sender: 'in', text: 'is typing', time: '' };
+    aiChat.messages.push(typingMsg);
+    if (typeof renderMessages === 'function') renderMessages('ai-messages-area', aiChat);
+
+    let reply = '';
+    let mediaUrl = '';
+    let mediaType = '';
+
+    const imagineMatch = promptText.match(/^\/imagine\s+(.+)/i);
+    if (imagineMatch) {
+      const imgPrompt = encodeURIComponent(imagineMatch[1].trim());
+      mediaUrl = `https://image.pollinations.ai/prompt/${imgPrompt}?nologo=true`;
+      mediaType = 'image';
+      reply = `Imagine: ${imagineMatch[1].trim()}`;
+    } else if (typeof window.bongaAskAI === 'function' && typeof firebaseConfig !== 'undefined') {
+      try {
+        reply = (await window.bongaAskAI(promptText, firebaseConfig))?.trim() || '';
+      } catch (_) {}
+    }
+
+    if (!reply && !mediaUrl) {
+      try {
+        const res = await fetch('https://text.pollinations.ai/openai', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: 'openai',
+            messages: [
+              { role: 'system', content: 'You are ASAFU AI inside BONGA, helpful, concise, and clear like WhatsApp Meta AI.' },
+              { role: 'user', content: promptText }
+            ]
+          })
+        });
+        const data = await res.json();
+        reply = data?.choices?.[0]?.message?.content?.trim() || '';
+      } catch (_) {}
+    }
+
+    if (!reply && !mediaUrl) {
+      reply = 'I could not reach the AI service right now. Check your connection and try again.';
+    }
+
+    const idx = aiChat.messages.indexOf(typingMsg);
+    const doneTime = typeof nowTime === 'function' ? nowTime() : '';
+    const finalMsg = { sender: 'in', text: reply, time: doneTime, mediaUrl, mediaType };
+    if (idx >= 0) aiChat.messages[idx] = finalMsg;
+    else aiChat.messages.push(finalMsg);
+    aiChat.lastTime = doneTime;
+
+    if (typeof saveState === 'function') saveState();
+    if (typeof renderChatList === 'function') renderChatList();
+    if (typeof renderMessages === 'function') renderMessages('ai-messages-area', aiChat);
+  };
+
+  /* 6. Render starter chips when ASAFU AI opens */
+  function renderStarterChips() {
+    const area = document.getElementById('ai-messages-area');
+    if (!area || document.getElementById('asafu-starter-chips')) return;
+    const bar = document.createElement('div');
+    bar.id = 'asafu-starter-chips';
+    bar.className = 'asafu-suggestions';
+    const starters = [
+      'Summarize today’s chats',
+      '/imagine purple sunset over Lake Victoria',
+      'Draft a polite reply',
+      'Translate to Luganda'
+    ];
+    starters.forEach(s => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'asafu-chip';
+      btn.textContent = s;
+      btn.onclick = () => askAsafuAI(s);
+      bar.appendChild(btn);
+    });
+    area.parentElement?.insertBefore(bar, area);
+  }
+
+  /* 7. Hook Home Search Bar (Enter = Ask ASAFU AI) */
+  const searchInput = document.getElementById('search-input');
+  if (searchInput && !searchInput.dataset.asafuBound) {
+    searchInput.dataset.asafuBound = '1';
+    searchInput.placeholder = 'Ask ASAFU AI or Search';
+    searchInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && searchInput.value.trim()) {
+        e.preventDefault();
+        const q = searchInput.value.trim();
+        searchInput.value = '';
+        askAsafuAI(q);
+      }
+    });
+  }
+
+  /* 8. Floating ✦ (ASAFU AI) & + (New Chat) buttons */
+  if (!document.getElementById('bonga-fab-stack')) {
+    const stack = document.createElement('div');
+    stack.id = 'bonga-fab-stack';
+    stack.innerHTML = `
+      <button id="bonga-ai-fab" class="bonga-fab-btn" title="Ask ASAFU AI" aria-label="Ask ASAFU AI">✦</button>
+      <button id="bonga-new-fab" class="bonga-fab-btn" title="New Chat" aria-label="New Chat">+</button>
+    `;
+    document.body.appendChild(stack);
+    document.getElementById('bonga-ai-fab').onclick = () => {
+      if (typeof openAIChat === 'function') openAIChat();
+      renderStarterChips();
+    };
+    document.getElementById('bonga-new-fab').onclick = () => {
+      if (typeof openNewChatModal === 'function') openNewChatModal();
+      else toast('Tap a contact or add a number to start chatting');
+    };
+  }
+
+  ensureAsafuChat();
+  renderStarterChips();
+})();
+</script>
 
 </body>
 </html>
