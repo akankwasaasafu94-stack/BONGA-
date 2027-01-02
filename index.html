@@ -3069,5 +3069,63 @@ if(!m.dataset.done)m.appendChild(bar);
 setInterval(run,500);run();
 })();
 </script>
+<script>
+/* ASAFU FIX - one code */
+(function(){
+let st=document.createElement('style');
+st.textContent=`
+.bubble{max-width:82%!important;width:auto!important;padding:10px 13px!important;margin:0!important;border-radius:16px!important;font-size:14.5px!important;line-height:1.42!important}
+.bubble.incoming{align-self:flex-start!important}
+.bubble.outgoing{align-self:flex-end!important;background:#6b21e8!important}
+.bubble.ai-msg{max-width:96%!important;background:transparent!important;box-shadow:none!important;padding-left:2px!important;text-align:left!important}
+.ai-actions{display:flex;gap:22px;padding:8px 2px 2px;font-size:17px}
+.ai-actions span{cursor:pointer}
+.typing-dots{display:inline-flex;gap:5px;padding:6px 2px}
+.typing-dots span{width:8px;height:8px;border-radius:50%;background:#bbb;animation:blink 1.2s infinite}
+.typing-dots span:nth-child(2){animation-delay:.2s}.typing-dots span:nth-child(3){animation-delay:.4s}
+@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1;transform:translateY(-4px)}}
+`;
+document.head.appendChild(st);
+
+window.toast=function(t){let d=document.createElement('div');d.textContent=t;d.style.cssText='position:fixed;bottom:90px;left:50%;transform:translateX(-50%);background:#333;color:#fff;padding:10px 16px;border-radius:20px;z-index:9999;white-space:nowrap';document.body.appendChild(d);setTimeout(()=>d.remove(),2400);};
+window.aiCopy=function(i){navigator.clipboard.writeText(getAIChat().messages[i].text);toast('Copied to clipboard');};
+window.aiForward=function(i){
+  let text=getAIChat().messages[i].text;
+  let list=state.chats.filter(c=>!c.isAI);
+  let n=prompt('Forward to...\n'+list.map((c,x)=>(x+1)+' = '+c.name).join('\n'));
+  let target=list[n-1];
+  if(target){target.messages.push({sender:'out',text:text,time:nowTime()+' ✓✓'});target.lastTime=nowTime();saveState();renderChatList();toast('Forwarded to '+target.name);}
+};
+window.aiFeedback=function(i){getAIChat().messages[i].done=true;saveState();renderMessages('ai-messages-area',getAIChat());toast('Feedback submitted to ASAFU AI');};
+
+/* replace renderMessages completely */
+window.renderMessages=function(areaId,chat){
+  const area=document.getElementById(areaId);
+  if(!area||!chat)return;
+  area.innerHTML=(chat.messages||[]).map((m,idx)=>{
+    let typing=/is typing/i.test(m.text||'');
+    let isAI=chat.isAI && m.sender==='in' && !typing;
+    let body=escapeHtml(m.text);
+    if(m.mediaUrl){
+      if(m.mediaType==='video')body=`<video controls playsinline src="${m.mediaUrl}"></video>`;
+      else if(m.mediaType==='audio')body=`🎤 Voice note<br><audio controls src="${m.mediaUrl}"></audio>`;
+      else body=`<img src="${m.mediaUrl}" alt="Attachment" />`;
+    }
+    if(typing)body='<span class="typing-dots"><span></span><span></span><span></span></span>';
+    return `<div class="bubble ${m.sender==='out'?'outgoing':'incoming'} ${isAI?'ai-msg':''}" ondblclick="deleteMessage(${idx},${!!chat.isAI})">
+      ${body}
+      ${isAI&&!m.done?`<div class="ai-actions">
+        <span onclick="event.stopPropagation();aiCopy(${idx})">⧉</span>
+        <span onclick="event.stopPropagation();aiForward(${idx})">↪</span>
+        <span onclick="event.stopPropagation();aiFeedback(${idx})">👍</span>
+        <span onclick="event.stopPropagation();aiFeedback(${idx})">👎</span>
+      </div>`:''}
+      <span class="bubble-time">${escapeHtml(m.time||'')}</span>
+    </div>`;
+  }).join('');
+  area.scrollTop=area.scrollHeight;
+};
+})();
+</script>
 </body>
 </html>
